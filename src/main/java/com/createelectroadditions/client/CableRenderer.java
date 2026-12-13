@@ -167,7 +167,7 @@ public final class CableRenderer {
                 double t3 = t2 * t;
                 // the curve may swing past its points; it may never dip below the lower of the two it runs
                 // between, otherwise a wire lying on the ground sags into it between two points
-                double y = Math.max(catmull(p0.y, p1.y, p2.y, p3.y, t, t2, t3), Math.min(p1.y, p2.y));
+                double y = Math.min(Math.max(catmull(p0.y, p1.y, p2.y, p3.y, t, t2, t3), Math.min(p1.y, p2.y)), Math.max(p1.y, p2.y));
                 out.add(new Vector3d(
                         catmull(p0.x, p1.x, p2.x, p3.x, t, t2, t3),
                         y,

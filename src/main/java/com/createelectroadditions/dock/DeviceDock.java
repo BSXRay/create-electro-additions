@@ -1,5 +1,6 @@
 package com.createelectroadditions.dock;
 
+import com.createelectroadditions.compat.powergrid.PowerGridCompat;
 import com.createelectroadditions.nozzle.HoseNozzleBlock;
 import com.createelectroadditions.nozzle.HoseNozzleBlockEntity;
 import com.createelectroadditions.socket.NozzleDockService;
@@ -47,12 +48,14 @@ public final class DeviceDock implements IDockable {
     private final BlockPos pos;
     private final Direction face;
     private final int[] nodes;
+    private final boolean powerGrid;
     // distance from the device's center to where the nozzle's center sits, follows the device's real shape
     private final double seat;
     // read on the physics side, refreshed on the server thread
     private volatile boolean present = true;
 
-    private DeviceDock(ServerLevel level, BlockPos pos, Direction face, int[] nodes, double seat) {
+    private DeviceDock(ServerLevel level, BlockPos pos, Direction face, int[] nodes, boolean powerGrid, double seat) {
+        this.powerGrid = powerGrid;
         this.seat = seat;
         this.level = level;
         this.pos = pos.immutable();
@@ -101,7 +104,7 @@ public final class DeviceDock implements IDockable {
 
     @Override
     public DockContacts contacts() {
-        return new DockContacts(pos, nodes);
+        return new DockContacts(pos, nodes, powerGrid);
     }
 
     // --- finding devices next to loose nozzles, once per server tick ---
@@ -152,11 +155,12 @@ public final class DeviceDock implements IDockable {
         if (-(down.x * normal.x + down.y * normal.y + down.z * normal.z) < MIN_ALIGNMENT) {
             return;
         }
-        int[] nodes = nodesNearest(level, devicePos, state, normal);
+        boolean powerGrid = !(state.getBlock() instanceof ElectricalDeviceBlock<?>);
+        int[] nodes = powerGrid ? PowerGridCompat.terminalsNearest(state, normal) : nodesNearest(level, devicePos, state, normal);
         if (nodes.length == 0) {
             return;
         }
-        DeviceDock dock = new DeviceDock(level, devicePos, face, nodes, surface(level, devicePos, state, normal) + NOZZLE_HALF);
+        DeviceDock dock = new DeviceDock(level, devicePos, face, nodes, powerGrid, surface(level, devicePos, state, normal) + NOZZLE_HALF);
         if (!dock.canDock() || center.distanceToSqr(dock.getDockPoint()) > CATCH_RADIUS * CATCH_RADIUS) {
             return;
         }
@@ -189,7 +193,7 @@ public final class DeviceDock implements IDockable {
     }
 
     private static boolean isDevice(BlockState state) {
-        return state.getBlock() instanceof ElectricalDeviceBlock<?>
+        return (state.getBlock() instanceof ElectricalDeviceBlock<?> || PowerGridCompat.isConsumer(state))
                 && !(state.getBlock() instanceof NozzleSocketBlock)
                 && !(state.getBlock() instanceof HoseNozzleBlock);
     }

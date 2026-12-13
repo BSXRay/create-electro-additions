@@ -55,12 +55,12 @@ public final class ModRegistry {
     }
 
     public static final DeferredHolder<Block, HoseNozzleBlock> HOSE_NOZZLE =
-            BLOCKS.register("hose_nozzle", () -> new HoseNozzleBlock(metallic()));
+            BLOCKS.register("hose_nozzle", () -> com.createelectroadditions.compat.powergrid.PowerGridCompat.nozzleBlock(metallic()));
     public static final DeferredHolder<Item, BlockItem> HOSE_NOZZLE_ITEM =
             ITEMS.registerSimpleBlockItem(HOSE_NOZZLE);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HoseNozzleBlockEntity>> HOSE_NOZZLE_BE =
             BLOCK_ENTITIES.register("hose_nozzle", () -> BlockEntityType.Builder.of(
-                    (pos, state) -> new HoseNozzleBlockEntity(ModRegistry.HOSE_NOZZLE_BE.get(), pos, state),
+                    (pos, state) -> com.createelectroadditions.compat.powergrid.PowerGridCompat.nozzleEntity(ModRegistry.HOSE_NOZZLE_BE.get(), pos, state),
                     HOSE_NOZZLE.get()).build(null));
 
     public static final DeferredHolder<Block, NozzleSocketBlock> NOZZLE_SOCKET =

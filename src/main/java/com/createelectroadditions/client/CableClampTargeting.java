@@ -70,7 +70,8 @@ public final class CableClampTargeting {
         double best = range;
         HitResult hit = mc.hitResult;
         if (hit != null && hit.getType() != HitResult.Type.MISS) {
-            best = Math.min(best, hit.getLocation().distanceTo(eye));
+            // a wire that sank a little into the ground can still be taken out of it
+            best = Math.min(best, hit.getLocation().distanceTo(eye) + BURIED_REACH);
         }
 
         ClientCables.Cable bestCable = null;
@@ -123,6 +124,8 @@ public final class CableClampTargeting {
     // the wire point the player looks at within reach: the cable, the index of the nearest rope point and the
     // distance from the eye. null when the aim passes no wire or a block is in front
     @Nullable
+    private static final double BURIED_REACH = 0.5;
+
     public static Pick pick(Minecraft mc, Player player) {
         double range = player.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 1;
         Vec3 eye = player.getEyePosition();

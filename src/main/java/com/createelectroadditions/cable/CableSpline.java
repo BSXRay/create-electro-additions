@@ -103,6 +103,16 @@ public final class CableSpline {
         return len < 1.0e-12 ? 1.0 : in.dot(out) / len;
     }
 
+    // the control points with the plug centres put in front and behind, the wire leaves each plug through the first
+    // control point straight out of its top
+    public static List<Vector3d> withPlugs(Vector3d plugA, List<Vector3d> controls, Vector3d plugB) {
+        List<Vector3d> out = new ArrayList<>(controls.size() + 2);
+        out.add(plugA);
+        out.addAll(controls);
+        out.add(plugB);
+        return out;
+    }
+
     // the same curve as count points spread evenly along it
     public static List<Vector3d> resample(List<Vector3d> curve, int count) {
         int n = curve.size();
@@ -168,7 +178,11 @@ public final class CableSpline {
             Vector3d p3 = i + 2 < n ? controls.get(i + 2) : new Vector3d(p2).mul(2.0).sub(p1);
             int steps = Math.max(1, (int) Math.ceil(p1.distance(p2) / SAMPLE_STEP));
             for (int s = 1; s <= steps; s++) {
-                out.add(centripetal(p0, p1, p2, p3, s / (double) steps));
+                Vector3d q = centripetal(p0, p1, p2, p3, s / (double) steps);
+                // never higher or lower than the two control points it runs between: the curve rounds a bend over
+                // an edge without bulging up past it, so a wire over a block lies flat on top
+                q.y = Math.max(Math.min(p1.y, p2.y), Math.min(Math.max(p1.y, p2.y), q.y));
+                out.add(q);
             }
         }
         return out;

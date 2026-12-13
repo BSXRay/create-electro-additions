@@ -81,7 +81,9 @@ public final class CableElectrics {
         }
         if (level.getBlockEntity(pos) instanceof HoseNozzleBlockEntity nozzle) {
             DockContacts contacts = nozzle.dockedContacts();
-            if (contacts != null) {
+            if (contacts != null && contacts.powerGrid()) {
+                amps = Math.max(amps, com.createelectroadditions.compat.powergrid.PowerGridCompat.current(level, pos));
+            } else if (contacts != null) {
                 for (int i = 0; i < Math.min(CONDUCTORS, contacts.nodes().length); i++) {
                     amps = Math.max(amps, currentThrough(results, new InWorldNode(i, pos),
                             new InWorldNode(contacts.nodes()[i], contacts.pos())));
@@ -198,6 +200,10 @@ public final class CableElectrics {
             BlockPos nozzlePos = nozzle.getBlockPos();
             // a socket's pins or the nodes of a device the nozzle is pressed against
             DockContacts contacts = nozzle.dockedContacts();
+            if (contacts != null && contacts.powerGrid()) {
+                // made in power grid, see PowerGridCompat
+                contacts = null;
+            }
             for (int i = 0; i < CONDUCTORS; i++) {
                 InWorldNode own = new InWorldNode(i, nozzlePos);
                 InWorldNode wanted = contacts == null || i >= contacts.nodes().length ? null

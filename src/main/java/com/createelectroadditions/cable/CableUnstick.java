@@ -2,6 +2,11 @@ package com.createelectroadditions.cable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3d;
@@ -18,6 +23,9 @@ public final class CableUnstick {
     private static final double DEPTH = 0.03;
     // a lifted point ends up this far above the block it was stuck in
     private static final double CLEARANCE = NozzleCableRope.RADIUS + 0.03;
+    private static final int SLIDE_PASSES = 3;
+    private static final double UP_BIAS = 0.45;
+    private static final double STEP_UP = 1.1;
     // points this close to a nozzle are left alone, the nozzle itself may sit in a socket or device
     private static final double ANCHOR_KEEP = 0.75;
     private static final double MAX_LIFT = 3.0;
@@ -46,7 +54,7 @@ public final class CableUnstick {
         for (int i = 0; i < points.size(); i++) {
             Vector3d p = new Vector3d(points.get(i));
             if (i > 0 && i < points.size() - 1 && checked(p, a, b)) {
-                lift(level, p);
+                pushOut(level, p);
             }
             out.add(p);
         }
@@ -56,13 +64,11 @@ public final class CableUnstick {
             if (!checked(mid, a, b)) {
                 continue;
             }
-            AABB box = stuckIn(level, mid);
-            if (box != null) {
-                double top = box.maxY + CLEARANCE;
-                if (top - Math.min(out.get(i).y, out.get(i + 1).y) <= MAX_LIFT) {
-                    out.get(i).y = Math.max(out.get(i).y, top);
-                    out.get(i + 1).y = Math.max(out.get(i + 1).y, top);
-                }
+            Vector3d pushed = new Vector3d(mid);
+            if (pushOut(level, pushed)) {
+                Vector3d shift = pushed.sub(mid);
+                out.get(i).add(shift);
+                out.get(i + 1).add(shift);
             }
         }
         return out;
@@ -74,6 +80,43 @@ public final class CableUnstick {
 
     private static boolean checked(Vector3dc p, Vector3dc a, Vector3dc b) {
         return p.distance(a) > ANCHOR_KEEP && p.distance(b) > ANCHOR_KEEP;
+    }
+
+    // moves a point that sits inside a block out through the nearest side or the top, so a wire led around a block
+    // goes around it and one lying on it stays on top. returns whether it moved
+    public static boolean pushOut(Level level, Vector3d p) {
+        boolean moved = false;
+        for (int step = 0; step < 4; step++) {
+            AABB box = stuckIn(level, p);
+            if (box == null) {
+                return moved;
+            }
+            double west = p.x - box.minX;
+            double east = box.maxX - p.x;
+            double north = p.z - box.minZ;
+            double south = box.maxZ - p.z;
+            double up = box.maxY - p.y;
+            double side = Math.min(Math.min(west, east), Math.min(north, south));
+            double best = Math.min(side, up);
+            // a wire lies on top of things: it goes up onto a block unless that is much further than the nearest side,
+            // or the block has another one on top. only then is it pushed out sideways, around a wall
+            if (up <= side + UP_BIAS && stuckIn(level, new Vector3d(p.x, box.maxY + CLEARANCE, p.z)) == null) {
+                best = up;
+            }
+            if (best == up) {
+                p.y = box.maxY + CLEARANCE;
+            } else if (best == west) {
+                p.x = box.minX - CLEARANCE;
+            } else if (best == east) {
+                p.x = box.maxX + CLEARANCE;
+            } else if (best == north) {
+                p.z = box.minZ - CLEARANCE;
+            } else {
+                p.z = box.maxZ + CLEARANCE;
+            }
+            moved = true;
+        }
+        return moved;
     }
 
     // lets a point sink by up to dist, it comes to rest lying on whatever is below it and never jumps up
@@ -100,6 +143,95 @@ public final class CableUnstick {
             }
         }
         return null;
+    }
+
+    // moves p toward to and stops it short of anything in the way, blocks of ships and other sable bodies included:
+    // sable makes the vanilla ray hit those too. returns whether it hit something
+    // like sweep, but what runs into a surface slides along it instead of stopping, and a wire pulled against a
+    // low step climbs onto it, the way a dragged cable rides up over a kerb. true if it touched anything
+    public static boolean slide(Level level, Vector3d p, Vector3dc to) {
+        Vector3d goal = new Vector3d(to);
+        boolean touched = false;
+        for (int pass = 0; pass < SLIDE_PASSES; pass++) {
+            Vector3d dir = new Vector3d(goal).sub(p);
+            double len = dir.length();
+            if (len < 1.0e-6) {
+                break;
+            }
+            dir.div(len);
+            Vec3 from = new Vec3(p.x, p.y, p.z);
+            Vec3 end = new Vec3(goal.x + dir.x * CLEARANCE, goal.y + dir.y * CLEARANCE, goal.z + dir.z * CLEARANCE);
+            BlockHitResult hit = level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+            if (hit.getType() != HitResult.Type.BLOCK) {
+                p.set(goal);
+                break;
+            }
+            touched = true;
+            double reach = Math.max(0.0, hit.getLocation().distanceTo(from) - CLEARANCE);
+            p.add(new Vector3d(dir).mul(Math.min(reach, len)));
+            Vector3d rest = new Vector3d(goal).sub(p);
+            Vector3d normal = new Vector3d(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ());
+            // only climbing what it is pushed into, not a wall it merely slides along
+            if (normal.y == 0.0 && rest.dot(normal) < -0.3 * rest.length() && climb(level, p, rest)) {
+                goal.set(p).add(rest.x, 0.0, rest.z);
+                continue;
+            }
+            // what is left of the move, without the part into the surface
+            double into = rest.dot(normal);
+            if (into < 0.0) {
+                rest.sub(new Vector3d(normal).mul(into));
+            }
+            goal.set(p).add(rest);
+        }
+        return touched;
+    }
+
+    // up onto a step no higher than STEP_UP, if there is room above it: lifts p and returns true
+    private static boolean climb(Level level, Vector3d p, Vector3d along) {
+        Vector3d flat = new Vector3d(along.x, 0.0, along.z);
+        if (flat.length() < 1.0e-3) {
+            return false;
+        }
+        Vector3d up = new Vector3d(p);
+        sweep(level, up, new Vector3d(p.x, p.y + STEP_UP, p.z));
+        if (up.y - p.y < 0.2) {
+            return false;
+        }
+        // a little way over the step, still blocked: too high to climb
+        Vector3d over = new Vector3d(up);
+        Vector3d ahead = new Vector3d(flat).normalize(Math.min(0.3, flat.length())).add(up);
+        if (sweep(level, over, ahead)) {
+            return false;
+        }
+        p.set(up);
+        return true;
+    }
+
+    public static boolean sweep(Level level, Vector3d p, Vector3dc to) {
+        Vector3d dir = new Vector3d(to).sub(p);
+        double len = dir.length();
+        if (len < 1.0e-6) {
+            return false;
+        }
+        dir.div(len);
+        Vec3 from = new Vec3(p.x, p.y, p.z);
+        Vec3 end = new Vec3(to.x() + dir.x * CLEARANCE, to.y() + dir.y * CLEARANCE, to.z() + dir.z * CLEARANCE);
+        BlockHitResult hit = level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            p.set(to);
+            return false;
+        }
+        double reach = Math.max(0.0, hit.getLocation().distanceTo(from) - CLEARANCE);
+        p.add(dir.mul(Math.min(reach, len)));
+        return true;
+    }
+
+    // height of what the point rests on, or NaN when nothing holds it up
+    public static double support(Level level, Vector3dc p) {
+        Vec3 from = new Vec3(p.x(), p.y(), p.z());
+        Vec3 end = new Vec3(p.x(), p.y() - CLEARANCE - 0.06, p.z());
+        BlockHitResult hit = level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+        return hit.getType() == HitResult.Type.BLOCK ? hit.getLocation().y : Double.NaN;
     }
 
     // lifts a point that sank into a block back on top of it

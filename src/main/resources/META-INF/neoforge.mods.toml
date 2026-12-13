@@ -11,6 +11,9 @@ authors="Yumii"
 [[mixins]]
 config="create_electro_additions.mixins.json"
 
+[[mixins]]
+config="create_electro_additions.dev.mixins.json"
+
 [[dependencies.create_electro_additions]]
 modId="neoforge"
 type="required"
@@ -51,5 +54,13 @@ side="BOTH"
 modId="simulated"
 type="optional"
 versionRange="[1.3,)"
+ordering="AFTER"
+side="BOTH"
+
+# plugs also power power grid blocks they are pressed against
+[[dependencies.create_electro_additions]]
+modId="powergrid"
+type="optional"
+versionRange="[0.6,)"
 ordering="AFTER"
 side="BOTH"

@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "package": "com.createelectroadditions.mixin.dev",
+  "plugin": "com.createelectroadditions.mixin.dev.DevOnlyMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": ["RegistrateDevCheckMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

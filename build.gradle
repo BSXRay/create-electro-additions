@@ -60,6 +60,10 @@ dependencies {
     runtimeOnly("dev.simulated_team.simulated:simulated-neoforge-${minecraft_version}:${simulated_version}") { transitive = false }
     runtimeOnly "foundry.veil:veil-neoforge-${minecraft_version}:${veil_version}"
     implementation "maven.modrinth:create-electro-energetics:${cee_version}"
+    // optional: plugs also run power grid consumers when it is installed
+    compileOnly "maven.modrinth:power-grid:${powergrid_version}"
+    runtimeOnly "maven.modrinth:power-grid:${powergrid_version}"
+    runtimeOnly "maven.modrinth:architectury-api:13.0.12+neoforge"
 }
 
 tasks.withType(JavaCompile).configureEach {
