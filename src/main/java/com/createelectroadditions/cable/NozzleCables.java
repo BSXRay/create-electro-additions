@@ -120,7 +120,7 @@ public final class NozzleCables {
         return subLevel(level, subId) != null && level.getBlockEntity(pos) instanceof HoseNozzleBlockEntity;
     }
 
-    private static double polylineLength(List<Vector3d> points) {
+    static double polylineLength(List<Vector3d> points) {
         double length = 0.0;
         for (int i = 0; i < points.size() - 1; i++) {
             length += points.get(i).distance(points.get(i + 1));
@@ -211,6 +211,7 @@ public final class NozzleCables {
     private static void remove(ServerLevel level, NozzleCable cable, @Nullable Vector3d drop) {
         NozzleCableSavedData.get(level).remove(cable.id);
         holds(level).remove(cable.id);
+        drags(level).remove(cable.id);
         NozzleCableRope rope = ropes(level).remove(cable.id);
         SubLevelPhysicsSystem system = SubLevelPhysicsSystem.get(level);
         if (rope != null && rope.isActive() && system != null) {
@@ -230,6 +231,10 @@ public final class NozzleCables {
 
     @Nullable
     private static Vector3d middle(ServerLevel level, NozzleCable cable) {
+        CableDrag drag = drags(level).get(cable.id);
+        if (drag != null && !drag.current.isEmpty()) {
+            return new Vector3d(drag.current.get(drag.current.size() / 2));
+        }
         NozzleCableRope rope = ropes(level).get(cable.id);
         if (rope != null && !rope.getPoints().isEmpty()) {
             return new Vector3d(rope.getPoints().get(rope.getPoints().size() / 2));
@@ -296,6 +301,13 @@ public final class NozzleCables {
             if (a == null || b == null) {
                 // a nozzle is unloaded, the wire waits for it
                 releaseHold(level, cable.id);
+                CableDrag waiting = drags(level).remove(cable.id);
+                if (waiting != null) {
+                    cable.shape = new ArrayList<>(waiting.current);
+                    data.setDirty();
+                }
+                cable.prevA = null;
+                cable.prevB = null;
                 rope = ropes.get(cable.id);
                 if (rope != null && rope.isActive()) {
                     system.removeObject(rope);
@@ -307,97 +319,38 @@ public final class NozzleCables {
                 remove(level, cable, middle(level, cable));
                 continue;
             }
+            boolean movedA = cable.prevA == null || cable.prevA.distance(a) > DRAG_MOVE;
+            boolean movedB = cable.prevB == null || cable.prevB.distance(b) > DRAG_MOVE;
+            cable.prevA = new Vector3d(a);
+            cable.prevB = new Vector3d(b);
             // held in hand: the physics pauses and the wire is bent like a spline
             Hold hold = holds(level).get(cable.id);
             if (hold != null) {
+                drags(level).remove(cable.id);
                 tickHold(level, data, cable, hold, a, b, shockTick);
                 continue;
             }
-            if (rope == null) {
-                rope = NozzleCableRope.build(level, cable, a, b);
-                ropes.put(cable.id, rope);
-            }
-            if (!rope.isActive()) {
-                if (!system.getTicketManager().wouldBeLoaded(level, rope)) {
-                    continue;
+            // the wire is a spline that trails behind its plugs, sags and rests where it was laid. no physics, so
+            // nothing whips, ripples or straightens out on its own
+            CableDrag drag = drags(level).get(cable.id);
+            if (drag == null) {
+                List<Vector3d> start = new ArrayList<>();
+                List<Vector3d> from = rope != null && rope.isActive() ? rope.getPoints() : NozzleCableRope.build(level, cable, a, b).getPoints();
+                for (Vector3d p : from) {
+                    start.add(new Vector3d(p));
                 }
-                system.addObject(rope);
-                if (!rope.isActive()) {
-                    continue;
-                }
-            }
-            rope.updatePose();
-
-            double distance = a.distance(b);
-            // measure the laid out length now and then, spread over the ticks so many wires don't pile up
-            if (cable.taut < 0 || (level.getGameTime() + cable.id.hashCode()) % ROUTE_TICKS == 0) {
-                // a wire that got pushed into a block stays caught there, so it is laid again lifted out of it
-                // only while the nozzles rest: a wire being dragged dips into the ground for a moment, laying it again
-                // then would stop it dead and make it snap back
-                boolean resting = cable.lastA != null && cable.lastA.distance(a) < REST_MOVE
-                        && cable.lastB != null && cable.lastB.distance(b) < REST_MOVE;
-                cable.lastA = new Vector3d(a);
-                cable.lastB = new Vector3d(b);
-                if (resting && CableUnstick.anyStuck(level, rope.getPoints(), a, b)) {
-                    cable.stuckChecks++;
-                } else {
-                    cable.stuckChecks = 0;
-                }
-                if (cable.stuckChecks >= STUCK_CHECKS && level.getGameTime() >= cable.unstickAfter) {
-                    cable.shape = CableUnstick.freed(level, rope.getPoints(), a, b);
-                    cable.stuckChecks = 0;
-                    cable.unstickAfter = level.getGameTime() + UNSTICK_COOLDOWN;
-                    data.setDirty();
-                    system.removeObject(rope);
+                if (rope != null) {
+                    if (rope.isActive()) {
+                        system.removeObject(rope);
+                    }
                     ropes.remove(cable.id);
-                    continue;
                 }
-                cable.taut = Math.max(distance, CableRouting.tautLength(level, a, rope.getPoints(), b));
-                // remember how it lies, a reloaded world hangs it the same way
-                List<Vector3d> shape = new ArrayList<>(rope.getPoints().size());
-                for (Vector3d p : rope.getPoints()) {
-                    shape.add(new Vector3d(p));
-                }
-                cable.shape = shape;
-                data.setDirty();
+                start.get(0).set(a);
+                start.get(start.size() - 1).set(b);
+                drag = new CableDrag(start, cable.length);
+                drags(level).put(cable.id, drag);
             }
-            double span = Math.max(distance, cable.taut);
-            if (tears(cable, span)) {
-                Vector3d at = middle(level, cable);
-                if (at != null) {
-                    level.playSound(null, at.x, at.y, at.z, SoundEvents.LEASH_KNOT_BREAK, SoundSource.BLOCKS, 1.0f, 1.0f);
-                }
-                remove(level, cable, at);
-                continue;
-            }
-            double target = targetLength(span);
-            double current = rope.restLength();
-            // a wire laid out by hand keeps its length until a plug is moved noticeably
-            if (cable.laidLength > 0) {
-                if (Math.abs(distance - cable.laidDistance) > LAID_TOLERANCE) {
-                    cable.laidLength = -1.0;
-                    data.setDirty();
-                } else {
-                    target = Math.max(target, Math.min(maxLength(), cable.laidLength));
-                }
-            }
-            // pulled tight, by a nozzle being carried off or the wire caught on the ground: it pays out at once, like
-            // a wire running off its reel, instead of dragging the whole length along and whipping round after it.
-            // a little tight it just holds its length, and only a slack wire reels in
-            double actual = polylineLength(rope.getPoints());
-            if (actual > current * PAY_OUT_STRETCH) {
-                target = Math.max(target, Math.min(maxLength(), actual + PAY_OUT_EXTRA));
-            } else if (actual > current * HOLD_STRETCH) {
-                target = Math.max(target, current);
-            }
-            double next = current + Math.max(-SHRINK_PER_TICK, Math.min(GROW_PER_TICK, target - current));
-            if (Math.abs(next - current) > 1.0e-4) {
-                rope.setRestLength(next, a);
-                cable.length = rope.restLength();
-                data.setDirty();
-            }
-
-            electrics(level, data, cable, rope.getPoints(), Math.max(rope.restLength(), distance), shockTick);
+            tickDrag(level, data, cable, drag, a, b, movedA, movedB, shockTick);
         }
         // ropes of cables that no longer exist
         ropes.keySet().removeIf(id -> {
@@ -407,6 +360,7 @@ public final class NozzleCables {
                 }
             }
             releaseHold(level, id);
+            drags(level).remove(id);
             NozzleCableRope stale = ropes.get(id);
             if (stale.isActive()) {
                 system.removeObject(stale);
@@ -468,6 +422,12 @@ public final class NozzleCables {
     }
 
     private static final Map<ServerLevel, Map<UUID, Hold>> HOLDS = new WeakHashMap<>();
+    private static final Map<ServerLevel, Map<UUID, CableDrag>> DRAGS = new WeakHashMap<>();
+    // a plug moving more than this in a tick hands the wire to the spline
+    private static final double DRAG_MOVE = 0.03;
+    // the spline hands back to the physics once nothing moved more than this for SETTLE_TICKS
+    private static final double SETTLED_MOVE = 0.01;
+    private static final int SETTLE_TICKS = 10;
     public static final float MIN_HOLD_RANGE = 1.0f;
     public static final float MAX_HOLD_RANGE = 6.0f;
     // share of the way to the aim the hand moves each tick, and at most this far
@@ -475,6 +435,10 @@ public final class NozzleCables {
     private static final double HAND_MAX_STEP = 0.6;
     // the wire can't be taken in hand this close to a plug, there the plug itself is grabbed
     public static final double NO_GRAB_NEAR_PLUG = 1.5;
+
+    private static Map<UUID, CableDrag> drags(ServerLevel level) {
+        return DRAGS.computeIfAbsent(level, l -> new HashMap<>());
+    }
 
     private static Map<UUID, Hold> holds(ServerLevel level) {
         return HOLDS.computeIfAbsent(level, l -> new HashMap<>());
@@ -497,7 +461,8 @@ public final class NozzleCables {
         SubLevelPhysicsSystem system = SubLevelPhysicsSystem.get(level);
         NozzleCable cable = cable(level, cableId);
         NozzleCableRope rope = ropes(level).get(cableId);
-        if (system == null || cable == null || rope == null || !rope.isActive() || holds(level).containsKey(cableId)) {
+        CableDrag drag = drags(level).get(cableId);
+        if (system == null || cable == null || drag == null || holds(level).containsKey(cableId)) {
             return;
         }
         // one wire per player at a time
@@ -506,9 +471,9 @@ public final class NozzleCables {
                 releaseHold(level, entry.getKey());
             }
         }
-        rope.updatePose();
-        List<Vector3d> points = new ArrayList<>(rope.getPoints().size());
-        for (Vector3d p : rope.getPoints()) {
+        List<Vector3d> source = drag.current;
+        List<Vector3d> points = new ArrayList<>(source.size());
+        for (Vector3d p : source) {
             points.add(new Vector3d(p));
         }
         int n = points.size();
@@ -524,8 +489,7 @@ public final class NozzleCables {
         if (player.getEyePosition().distanceToSqr(at.x, at.y, at.z) > reach * reach) {
             return;
         }
-        // the physics rope pauses while the wire is in hand
-        system.removeObject(rope);
+        drags(level).remove(cableId);
         int[] slot = new int[1];
         List<Vector3d> controls = CableSpline.controls(points, k, slot);
         holds(level).put(cableId, new Hold(player.getUUID(), controls, slot[0], points,
@@ -557,18 +521,23 @@ public final class NozzleCables {
             return;
         }
         NozzleCable cable = cable(level, cableId);
-        if (cable == null) {
-            return;
+        if (cable != null) {
+            handOver(level, cable, hold.current);
         }
-        cable.shape = new ArrayList<>(hold.current);
-        cable.length = Math.max(MIN_LENGTH, Math.min(maxLength(), polylineLength(hold.current)));
+    }
+
+    // the wire lies on from the shape it was laid in, and keeps that length
+    private static void handOver(ServerLevel level, NozzleCable cable, List<Vector3d> points) {
+        UUID cableId = cable.id;
+        cable.shape = new ArrayList<>(points);
+        cable.length = Math.max(MIN_LENGTH, Math.min(maxLength(), polylineLength(points)));
         Vector3d a = anchorWorld(level, cable.subA, cable.posA);
         Vector3d b = anchorWorld(level, cable.subB, cable.posB);
         if (a != null && b != null) {
             cable.laidLength = cable.length;
             cable.laidDistance = a.distance(b);
         }
-        // built again from the laid shape on the next tick
+        drags(level).put(cableId, new CableDrag(new ArrayList<>(points), cable.length));
         NozzleCableRope old = ropes(level).remove(cableId);
         SubLevelPhysicsSystem system = SubLevelPhysicsSystem.get(level);
         if (old != null && old.isActive() && system != null) {
@@ -582,6 +551,10 @@ public final class NozzleCables {
         Hold hold = holds(level).get(cable.id);
         if (hold != null) {
             return hold.current;
+        }
+        CableDrag drag = drags(level).get(cable.id);
+        if (drag != null) {
+            return drag.current;
         }
         return rope != null && rope.isActive() ? rope.getPoints() : List.of();
     }
@@ -625,6 +598,35 @@ public final class NozzleCables {
         electrics(level, data, cable, bent, Math.max(length, a.distance(b)), shockTick);
     }
 
+    private static void tickDrag(ServerLevel level, NozzleCableSavedData data, NozzleCable cable, CableDrag drag,
+                                 Vector3d a, Vector3d b, boolean movedA, boolean movedB, boolean shockTick) {
+        double distance = a.distance(b);
+        if (tears(cable, distance)) {
+            Vector3d at = middle(level, cable);
+            if (at != null) {
+                level.playSound(null, at.x, at.y, at.z, SoundEvents.LEASH_KNOT_BREAK, SoundSource.BLOCKS, 1.0f, 1.0f);
+            }
+            remove(level, cable, at);
+            return;
+        }
+        // a wire at rest sleeps, so it lies perfectly still until a plug moves again
+        if (movedA || movedB || drag.quiet < SETTLE_TICKS) {
+            double moved = drag.tick(level, a, b, maxLength(), movedA, movedB);
+            drag.quiet = !movedA && !movedB && moved < SETTLED_MOVE ? drag.quiet + 1 : 0;
+            double length = Math.max(MIN_LENGTH, Math.min(maxLength(), drag.restLength()));
+            if (Math.abs(length - cable.length) > 1.0e-4) {
+                cable.length = length;
+                data.setDirty();
+            }
+            if (drag.quiet == SETTLE_TICKS) {
+                // remember how it lies, a reloaded world lays it the same way
+                cable.shape = new ArrayList<>(drag.current);
+                data.setDirty();
+            }
+        }
+        electrics(level, data, cable, drag.current, Math.max(polylineLength(drag.current), distance), shockTick);
+    }
+
     private static boolean tears(NozzleCable cable, double distance) {
         if (distance <= maxLength() * TEAR_RATIO) {
             TEAR_COUNTERS.remove(cable.id);
@@ -654,19 +656,12 @@ public final class NozzleCables {
         return new SubLevelTrackingPlugin() {
             @Override
             public Iterable<UUID> neededPlayers() {
-                Map<UUID, NozzleCableRope> ropes = ROPES.get(level);
-                if (ropes == null) {
-                    return List.of();
-                }
                 boolean force = level.getGameTime() % RESYNC_TICKS == 0;
                 boolean any = false;
-                for (NozzleCableRope rope : ropes.values()) {
-                    if (rope.isActive()) {
-                        rope.updatePose();
-                    }
-                    List<Vector3d> points = wirePoints(level, rope.cable(), rope);
+                for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
+                    List<Vector3d> points = wirePoints(level, cable, null);
                     if (!points.isEmpty()) {
-                        any |= force || needsSync(rope.cable(), points);
+                        any |= force || needsSync(cable, points);
                     }
                 }
                 return any ? level.players().stream().map(p -> p.getUUID()).toList() : List.of();
@@ -674,15 +669,11 @@ public final class NozzleCables {
 
             @Override
             public void sendTrackingData(int interpolationTick) {
-                Map<UUID, NozzleCableRope> ropes = ROPES.get(level);
-                if (ropes == null) {
-                    return;
-                }
                 boolean force = level.getGameTime() % RESYNC_TICKS == 0;
-                for (NozzleCableRope rope : ropes.values()) {
-                    List<Vector3d> points = wirePoints(level, rope.cable(), rope);
-                    if (!points.isEmpty() && (force || needsSync(rope.cable(), points))) {
-                        send(level, rope.cable(), points, interpolationTick);
+                for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
+                    List<Vector3d> points = wirePoints(level, cable, null);
+                    if (!points.isEmpty() && (force || needsSync(cable, points))) {
+                        send(level, cable, points, interpolationTick);
                     }
                 }
             }

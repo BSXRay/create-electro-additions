@@ -76,6 +76,37 @@ public final class CableUnstick {
         return p.distance(a) > ANCHOR_KEEP && p.distance(b) > ANCHOR_KEEP;
     }
 
+    // lets a point sink by up to dist, it comes to rest lying on whatever is below it and never jumps up
+    public static void fall(Level level, Vector3d p, double dist) {
+        double target = p.y - dist;
+        AABB box = under(level, p.x, target - CLEARANCE, p.z);
+        if (box != null) {
+            target = Math.max(target, box.maxY + CLEARANCE);
+        }
+        p.y = Math.min(p.y, target);
+    }
+
+    // the collision box at that spot, touching counts
+    private static AABB under(Level level, double x, double y, double z) {
+        BlockPos pos = BlockPos.containing(x, y, z);
+        if (!level.isLoaded(pos)) {
+            return null;
+        }
+        VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        for (AABB part : shape.toAabbs()) {
+            AABB box = part.move(pos);
+            if (x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY && z >= box.minZ && z <= box.maxZ) {
+                return box;
+            }
+        }
+        return null;
+    }
+
+    // lifts a point that sank into a block back on top of it
+    public static void settle(Level level, Vector3d p) {
+        lift(level, p);
+    }
+
     // moves the point straight up until it is clear, gives up past MAX_LIFT and leaves it where it was
     private static void lift(Level level, Vector3d p) {
         double startY = p.y;

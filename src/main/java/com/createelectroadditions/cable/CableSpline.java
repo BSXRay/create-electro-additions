@@ -18,7 +18,9 @@ public final class CableSpline {
     private static final double SAMPLE_STEP = 0.25;
     // a light evening out of the control points
     private static final int RELAX_PASSES = 2;
-    private static final double RELAX_STRENGTH = 0.3;
+    private static final double RELAX_STRENGTH = 0.5;
+    // a turn sharper than about 50 degrees counts as a corner
+    private static final double SHARP_COS = 0.64;
 
     private CableSpline() {
     }
@@ -50,6 +52,28 @@ public final class CableSpline {
         return controls;
     }
 
+    // indices of the points worth keeping as control points of a wire lying along points: enough to stay close to
+    // its shape, and never more than maxGap apart along it
+    public static int[] keptIndices(List<Vector3d> points, double maxGap) {
+        int n = points.size();
+        boolean[] keep = new boolean[n];
+        keep[0] = true;
+        keep[n - 1] = true;
+        simplify(points, 0, n - 1, keep);
+        List<Integer> out = new ArrayList<>();
+        out.add(0);
+        double since = 0.0;
+        for (int i = 1; i < n; i++) {
+            since += points.get(i).distance(points.get(i - 1));
+            boolean lastBeforeGap = i + 1 < n && since + points.get(i + 1).distance(points.get(i)) > maxGap;
+            if (keep[i] || lastBeforeGap) {
+                out.add(i);
+                since = 0.0;
+            }
+        }
+        return out.stream().mapToInt(Integer::intValue).toArray();
+    }
+
     // evens out the control points a little so the curve through them has no wobbles, the plugs and the hand stay
     private static void relax(List<Vector3d> controls, int slot) {
         for (int pass = 0; pass < RELAX_PASSES; pass++) {
@@ -61,10 +85,22 @@ public final class CableSpline {
                 if (i == slot) {
                     continue;
                 }
+                // only sharp corners are rounded, gentle curves stay as they were laid
+                if (turnCos(before.get(i - 1), before.get(i), before.get(i + 1)) > SHARP_COS) {
+                    continue;
+                }
                 Vector3d mid = new Vector3d(before.get(i - 1)).add(before.get(i + 1)).mul(0.5);
                 controls.get(i).lerp(mid, RELAX_STRENGTH);
             }
         }
+    }
+
+    // cosine of the angle the wire turns by at p, 1 when it runs straight on
+    public static double turnCos(Vector3d prev, Vector3d p, Vector3d next) {
+        Vector3d in = new Vector3d(p).sub(prev);
+        Vector3d out = new Vector3d(next).sub(p);
+        double len = in.length() * out.length();
+        return len < 1.0e-12 ? 1.0 : in.dot(out) / len;
     }
 
     // the same curve as count points spread evenly along it

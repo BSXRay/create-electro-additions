@@ -36,6 +36,9 @@ public final class NozzleCable {
     public int stuckChecks;
     public long unstickAfter;
     // where the nozzles were at the last check
+    // where the plugs were last tick, to notice one being moved
+    public Vector3d prevA;
+    public Vector3d prevB;
     public Vector3d lastA;
     public Vector3d lastB;
     // where the rope's points last lay in the world, saved so a reloaded wire hangs the way it was laid

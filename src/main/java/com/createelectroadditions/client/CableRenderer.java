@@ -46,6 +46,8 @@ public final class CableRenderer {
     private static final double FLAT_SLOPE = 0.5;
     private static final double FLAT_BAND = 0.4;
     private static final double SOFTEN_STRENGTH = 0.4;
+    // turns gentler than about 20 degrees between neighbouring curve points are left alone
+    private static final double CORNER_COS = 0.94;
     // texture regions in pixels of the 16x16 wire texture: the black insulation strip and the copper strip
     private static final float[] INSULATION_UV = {0, 0, 8, 2};
     private static final float[] COPPER_UV = {8, 2, 16, 4};
@@ -250,6 +252,12 @@ public final class CableRenderer {
                 Vector3d p = current.get(i);
                 Vector3d prev = current.get(i - 1);
                 Vector3d after = current.get(i + 1);
+                // only corners are rounded, a curve that is already smooth stays exactly as it is
+                double turn = com.createelectroadditions.cable.CableSpline.turnCos(prev, p, after);
+                if (turn > CORNER_COS) {
+                    next.add(p);
+                    continue;
+                }
                 Vector3d moved = new Vector3d(
                         p.x + ((prev.x + after.x) * 0.5 - p.x) * SOFTEN_STRENGTH,
                         p.y + ((prev.y + after.y) * 0.5 - p.y) * SOFTEN_STRENGTH,
