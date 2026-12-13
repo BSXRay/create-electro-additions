@@ -1,0 +1,14 @@
+{
+  "itemGroup.create_electro_additions": "Create Electro Additions",
+  "block.create_electro_additions.hose_nozzle": "Stecker",
+  "block.create_electro_additions.industrial_nozzle_socket": "Steckdose",
+  "key.categories.create_electro_additions": "Create Electro Additions",
+  "key.create_electro_additions.grab_rotate": "Gegriffenen Stecker drehen",
+  "create_electro_additions.cable.first": "Stecker ausgewählt, jetzt einen zweiten Stecker anklicken",
+  "create_electro_additions.cable.cancelled": "Kabelverbindung abgebrochen",
+  "create_electro_additions.cable.linked": "Stecker verbunden",
+  "create_electro_additions.cable.removed": "Kabel entfernt",
+  "create_electro_additions.cable.occupied": "Dieser Stecker hat schon ein Kabel, zum Entfernen schleichen und klicken",
+  "create_electro_additions.cable.too_far": "Die Stecker sind zu weit voneinander entfernt",
+  "create_electro_additions.cable.tooltip": "Zwei Stecker rechtsklicken, um ein Kabel zwischen ihnen aufzuhängen"
+}

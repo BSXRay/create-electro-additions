@@ -1,0 +1,14 @@
+{
+  "itemGroup.create_electro_additions": "Create Electro Additions",
+  "block.create_electro_additions.hose_nozzle": "Plug",
+  "block.create_electro_additions.industrial_nozzle_socket": "Socket",
+  "key.categories.create_electro_additions": "Create Electro Additions",
+  "key.create_electro_additions.grab_rotate": "Rotate Grabbed Plug",
+  "create_electro_additions.cable.first": "Plug selected, now click a second plug",
+  "create_electro_additions.cable.cancelled": "Wire connection cancelled",
+  "create_electro_additions.cable.linked": "Plugs connected",
+  "create_electro_additions.cable.removed": "Wire removed",
+  "create_electro_additions.cable.occupied": "This plug already has a wire, sneak and click to remove it",
+  "create_electro_additions.cable.too_far": "The plugs are too far apart",
+  "create_electro_additions.cable.tooltip": "Right click two plugs to hang a wire between them"
+}

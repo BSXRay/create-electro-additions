@@ -1,0 +1,159 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = mod_group_id
+base.archivesName = mod_id
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    maven { url = 'https://maven.createmod.net' }
+    maven { url = 'https://maven.ithundxr.dev/snapshots' }
+    maven { url = 'https://maven.blamejared.com' }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
+        filter {
+            includeGroup 'dev.ryanhcode.sable'
+            includeGroup 'dev.ryanhcode.sable-companion'
+            includeGroup 'dev.simulated_team.simulated'
+        }
+    }
+}
+
+neoForge {
+    version = neo_version
+
+    parchment {
+        mappingsVersion = parchment_mappings_version
+        minecraftVersion = minecraft_version
+    }
+
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+    }
+
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
+}
+
+dependencies {
+    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    implementation "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
+    implementation "com.tterrag.registrate:Registrate:${registrate_version}"
+    compileOnly "dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}"
+    compileOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+    runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+
+    implementation("dev.ryanhcode.sable:sable-neoforge-${minecraft_version}:${sable_version}") {
+        exclude group: 'com.tterrag.registrate', module: 'Registrate'
+    }
+    implementation "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
+    runtimeOnly("dev.simulated_team.simulated:simulated-neoforge-${minecraft_version}:${simulated_version}") { transitive = false }
+    runtimeOnly "foundry.veil:veil-neoforge-${minecraft_version}:${veil_version}"
+    implementation "maven.modrinth:create-electro-energetics:${cee_version}"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+jar.manifest.attributes('Implementation-Version': version)
+
+// newer blockbench saves element rotations as {"x","y","z"}, which minecraft 1.21.1 cannot read.
+// the copies that go into the mod get them converted, the files in src stay as blockbench wrote them.
+tasks.named('processResources', ProcessResources) {
+    def assets = layout.buildDirectory.dir('resources/main/assets')
+    doLast { BlockbenchRotations.convertAll(assets.get().asFile) }
+}
+
+class BlockbenchRotations {
+    private static final List<String> SIDES = ['north', 'east', 'south', 'west']
+
+    static void convertAll(File assetsDir) {
+        assetsDir.eachFileRecurse(groovy.io.FileType.FILES) { File f ->
+            if (f.name.endsWith('.json') && f.path.replace('\\', '/').contains('/models/')) {
+                convert(f)
+            }
+        }
+    }
+
+    private static void convert(File file) {
+        def model = new groovy.json.JsonSlurper().parse(file)
+        if (!(model instanceof Map) || !(model.elements instanceof List)) return
+        boolean changed = false
+        model.elements.eachWithIndex { Map el, int i ->
+            Map rot = el.rotation
+            if (rot == null || rot.containsKey('axis')) return
+            double x = (rot.x ?: 0) as double, y = (rot.y ?: 0) as double, z = (rot.z ?: 0) as double
+            def turned = [x: x, y: y, z: z].findAll { it.value != 0 }
+            String where = "${file.name}, element ${i}"
+            if (turned.isEmpty()) {
+                el.rotation = [angle: 0, axis: 'y', origin: rot.origin]
+            } else if (turned.size() > 1) {
+                throw new GradleException("$where: rotation around several axes at once is not possible in 1.21.1")
+            } else {
+                String axis = turned.keySet().first()
+                double angle = turned.values().first()
+                if (Math.abs(angle) <= 45 && angle % 22.5 == 0) {
+                    el.rotation = [angle: angle, axis: axis, origin: rot.origin]
+                } else if (angle % 90 == 0 && axis == 'y') {
+                    bakeY(el, angle, rot.origin as List)
+                } else {
+                    throw new GradleException("$where: ${angle} degrees around ${axis} is not possible in 1.21.1 " +
+                            "(only -45..45 in 22.5 steps, or multiples of 90 around y)")
+                }
+            }
+            changed = true
+        }
+        if (changed) {
+            file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(model))
+        }
+    }
+
+    // turns the element itself instead of rotating it, same direction minecraft rotates around y
+    private static void bakeY(Map el, double angle, List origin) {
+        int k = Math.floorMod((int) Math.round(angle / 90), 4)
+        int c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k]
+        double ox = origin[0] as double, oz = origin[2] as double
+        double[] a = turn(el.from[0] as double, el.from[2] as double, ox, oz, c, s)
+        double[] b = turn(el.to[0] as double, el.to[2] as double, ox, oz, c, s)
+        el.from = [clean(Math.min(a[0], b[0])), el.from[1], clean(Math.min(a[1], b[1]))]
+        el.to = [clean(Math.max(a[0], b[0])), el.to[1], clean(Math.max(a[1], b[1]))]
+        el.remove('rotation')
+
+        Map faces = el.faces
+        if (faces == null) return
+        Map moved = [:]
+        faces.each { String name, Map face ->
+            int side = SIDES.indexOf(name)
+            if (side >= 0) {
+                // north -> east -> south -> west for each quarter turn the other way round
+                moved[SIDES[Math.floorMod(side - k, 4)]] = face
+            } else {
+                int extra = name == 'up' ? -angle as int : angle as int
+                int uvRot = Math.floorMod(((face.rotation ?: 0) as int) + extra, 360)
+                if (uvRot == 0) face.remove('rotation') else face.rotation = uvRot
+                moved[name] = face
+            }
+        }
+        el.faces = moved
+    }
+
+    private static double[] turn(double px, double pz, double ox, double oz, int c, int s) {
+        double rx = px - ox, rz = pz - oz
+        return [ox + rx * c + rz * s, oz - rx * s + rz * c] as double[]
+    }
+
+    private static double clean(double v) {
+        return Math.round(v * 1e6) / 1e6 + 0.0
+    }
+}

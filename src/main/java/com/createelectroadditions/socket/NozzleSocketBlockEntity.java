@@ -1,0 +1,170 @@
+package com.createelectroadditions.socket;
+
+import com.createelectroadditions.dock.DockContacts;
+import com.createelectroadditions.dock.DockPolling;
+import com.createelectroadditions.dock.HorizontalDockPoint;
+import com.createelectroadditions.dock.IDockable;
+import com.createelectroadditions.nozzle.HoseNozzleBlockEntity;
+import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
+import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import net.createmod.catnip.animation.LerpedFloat;
+import net.createmod.catnip.animation.LerpedFloat.Chaser;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaterniond;
+
+import java.util.List;
+
+public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockable {
+
+    private static final int CLOSE_AFTER_UNDOCK_TICKS = 10;
+
+    private long closeAt = -1;
+    private boolean docked;
+    @Nullable private HoseNozzleBlockEntity dockedNozzle;
+
+    public final LerpedFloat lid = LerpedFloat.linear().startWithValue(0);
+
+    public NozzleSocketBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+        super(type, pos, state);
+        lid.startWithValue(state.getValue(NozzleSocketBlock.OPEN) ? 1 : 0);
+    }
+
+    @Override
+    public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
+    }
+
+    public boolean isOpen() {
+        return getBlockState().getValue(NozzleSocketBlock.OPEN);
+    }
+
+    public boolean isDocked() {
+        return docked;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        lid.chase(isOpen() ? 1 : 0, 0.2f, Chaser.LINEAR);
+        lid.tickChaser();
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        DockPolling.maybeUndock(docked, dockedNozzle, n -> !n.isRemoved() && n.isDocked(), this::onUndocked);
+        boolean powered = level.hasNeighborSignal(worldPosition);
+        if (powered != getBlockState().getValue(NozzleSocketBlock.POWERED)) {
+            level.setBlock(worldPosition, getBlockState().setValue(NozzleSocketBlock.POWERED, powered),
+                    Block.UPDATE_CLIENTS);
+        }
+        if (powered) {
+            shutOnSignal(level.getGameTime());
+        }
+        if (closeAt >= 0 && level.getGameTime() >= closeAt) {
+            closeAt = -1;
+            if (isOpen()) {
+                NozzleSocketBlock.setOpen(level, worldPosition, getBlockState(), false, null);
+            }
+        }
+        SubLevel socketSub = Sable.HELPER.getContaining(this);
+        Vec3 anchor = dockAnchorLocal();
+        DockPolling.poll(this, NozzleDockService.all(),
+                nozzle -> !nozzle.isRemoved() && !nozzle.isDocked() && nozzle.canRedock(level.getGameTime()),
+                nozzle -> Sable.HELPER.getContaining(nozzle),
+                HoseNozzleBlockEntity::worldCenter,
+                (nozzle, sub) -> {
+                    nozzle.dock(this, socketSub, anchor, getDockOrientation());
+                    dockedNozzle = nozzle;
+                    onDocked();
+                });
+    }
+
+    private void shutOnSignal(long now) {
+        if (closeAt >= 0) {
+            return;
+        }
+        if (docked && dockedNozzle != null) {
+            dockedNozzle.forceUndock();
+            // the lid waits for the nozzle to clear before it swings shut
+            closeAt = now + CLOSE_AFTER_UNDOCK_TICKS;
+        } else if (isOpen()) {
+            closeAt = now;
+        }
+    }
+
+    private Direction dockFace() {
+        return getBlockState().getValue(NozzleSocketBlock.FACING).getOpposite();
+    }
+
+    private Vec3 dockAnchorLocal() {
+        return HorizontalDockPoint.anchorLocal(this, dockFace(), dockSeatOffset());
+    }
+
+    @Override
+    public Vec3 getDockPoint() {
+        return HorizontalDockPoint.worldPoint(this, dockAnchorLocal());
+    }
+
+    @Override
+    public Quaterniond getDockOrientation() {
+        return HorizontalDockPoint.orientation(dockFace());
+    }
+
+    @Override
+    public double dockRadius() {
+        return 0.5;
+    }
+
+    @Override
+    public double dockSeatOffset() {
+        return 3.0 / 16.0;
+    }
+
+    @Override
+    public boolean canDock() {
+        return isOpen() && !docked && (level == null || !level.hasNeighborSignal(worldPosition));
+    }
+
+    @Override
+    public boolean isDockPresent() {
+        return !isRemoved();
+    }
+
+    @Override
+    public void onDocked() {
+        docked = true;
+        setChanged();
+    }
+
+    @Override
+    public DockContacts contacts() {
+        return new DockContacts(worldPosition, new int[]{0, 1});
+    }
+
+    @Override
+    public void onUndocked() {
+        docked = false;
+        dockedNozzle = null;
+        setChanged();
+    }
+
+    @Override
+    protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
+        super.write(tag, registries, clientPacket);
+        tag.putBoolean("Docked", docked);
+    }
+
+    @Override
+    protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
+        super.read(tag, registries, clientPacket);
+        docked = tag.getBoolean("Docked");
+    }
+}

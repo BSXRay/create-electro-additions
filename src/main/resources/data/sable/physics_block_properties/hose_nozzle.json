@@ -1,0 +1,6 @@
+{
+  "selector": "create_electro_additions:hose_nozzle",
+  "properties": {
+    "sable:volume": 0.05
+  }
+}
