@@ -14,8 +14,13 @@ import java.util.List;
 import java.util.UUID;
 
 // the physics points of one nozzle wire, an empty point list removes the wire on the client
+// firstId: the step number along the wire of the first point between the plugs, the next ones count up from it, so
+// the client keeps each point's own history when points are added or dropped at the ends. MIN_VALUE when unknown
+// localA, localB: the first points from each plug in that plug's own space, so the client draws the wire right at a
+// plug moving along with the plug as it is drawn, instead of a tick behind it
 public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, BlockPos posA, UUID subB, BlockPos posB,
-                                float heat, List<Vector3d> points) implements CustomPacketPayload {
+                                float heat, int firstId, List<Vector3d> points, List<Vector3d> localA,
+                                List<Vector3d> localB) implements CustomPacketPayload {
 
     // the most points a wire is sent with, writing and reading agree on it
     public static final int MAX_POINTS = 256;
@@ -34,6 +39,8 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 // a wire with more points than the client takes is thinned out evenly, both ends kept
                 List<Vector3d> all = p.points();
                 int count = Math.min(all.size(), MAX_POINTS);
+                // thinned out, the points no longer match their step numbers
+                buf.writeInt(count == all.size() ? p.firstId() : Integer.MIN_VALUE);
                 buf.writeVarInt(count);
                 for (int i = 0; i < count; i++) {
                     Vector3d v = count == all.size() ? all.get(i)
@@ -42,6 +49,9 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                     buf.writeDouble(v.y);
                     buf.writeDouble(v.z);
                 }
+                // thinned out, the plug end points no longer line up with the points either
+                writeLocal(buf, count == all.size() ? p.localA() : List.of());
+                writeLocal(buf, count == all.size() ? p.localB() : List.of());
             },
             buf -> {
                 UUID id = buf.readUUID();
@@ -51,6 +61,7 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 UUID subB = buf.readUUID();
                 BlockPos posB = buf.readBlockPos();
                 float heat = buf.readFloat();
+                int firstId = buf.readInt();
                 int n = buf.readVarInt();
                 if (n < 0 || n > MAX_POINTS) {
                     throw new io.netty.handler.codec.DecoderException("cable with " + n + " points");
@@ -59,11 +70,37 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 for (int i = 0; i < n; i++) {
                     points.add(new Vector3d(buf.readDouble(), buf.readDouble(), buf.readDouble()));
                 }
-                return new CablePointsPacket(id, tick, subA, posA, subB, posB, heat, points);
+                List<Vector3d> localA = readLocal(buf);
+                List<Vector3d> localB = readLocal(buf);
+                return new CablePointsPacket(id, tick, subA, posA, subB, posB, heat, firstId, points, localA, localB);
             });
 
     public static CablePointsPacket removal(UUID id) {
-        return new CablePointsPacket(id, 0, id, BlockPos.ZERO, id, BlockPos.ZERO, 0f, List.of());
+        return new CablePointsPacket(id, 0, id, BlockPos.ZERO, id, BlockPos.ZERO, 0f, Integer.MIN_VALUE, List.of(), List.of(), List.of());
+    }
+
+    public static final int MAX_LOCAL = 16;
+
+    private static void writeLocal(RegistryFriendlyByteBuf buf, List<Vector3d> local) {
+        int n = Math.min(local.size(), MAX_LOCAL);
+        buf.writeVarInt(n);
+        for (int i = 0; i < n; i++) {
+            buf.writeDouble(local.get(i).x);
+            buf.writeDouble(local.get(i).y);
+            buf.writeDouble(local.get(i).z);
+        }
+    }
+
+    private static List<Vector3d> readLocal(RegistryFriendlyByteBuf buf) {
+        int n = buf.readVarInt();
+        if (n < 0 || n > MAX_LOCAL) {
+            throw new io.netty.handler.codec.DecoderException("cable end with " + n + " points");
+        }
+        List<Vector3d> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            out.add(new Vector3d(buf.readDouble(), buf.readDouble(), buf.readDouble()));
+        }
+        return out;
     }
 
     @Override

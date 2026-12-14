@@ -6,106 +6,117 @@ import org.joml.Vector3d;
 import java.util.ArrayList;
 import java.util.List;
 
-// the wire as a spline: a handful of control points with a smooth curve through them. the control points carry a
-// little, strongly damped momentum, so a lifted wire swings out softly and settles instead of snapping or rippling.
-// a moved plug pulls new wire off its end and drags the nearest stretch along, the rest keeps the curves it was laid
-// in. collisions come from sable's raycast, so the wire rests on ships and other sable bodies as well as the world.
-// a wire at rest costs nothing until a plug moves or what it lies on goes away
+// the wire's own physics: a chain of nodes half a block apart, from plug to plug. each node keeps its speed, falls
+// under gravity and is held to its neighbours by wire that doesn't stretch; a little stiffness keeps it from folding
+// sharply. it collides with the collision boxes of the world's blocks directly, no rays (see CableCollision), and with
+// sable bodies in their own space. a node touching something grips it, so a wire at rest lies still and goes to sleep.
+// a node may be held by a hand: it goes where the hand is and the rest hangs off it. the wire drawn is a smooth curve
+// through the nodes
 final class CableDrag {
 
-    // how far apart the control points are at most, along the wire
-    private static final double CONTROL_GAP = 1.0;
-    // at most this many corner points are added a tick, and only on stretches at least this long
-    private static final int MAX_WRAPS = 4;
-    private static final double WRAP_MARGIN = 0.35;
-    private static final double MERGE_BELOW = 0.5;
-    private static final double MIN_WRAP_STRETCH = 0.6;
-    private static final double DRAPE_SLACK = 0.02;
-    private static final int HOLD_STILL_AFTER = 20;
-    private static final double JITTER = 0.06;
-    // pull of gravity per tick, and the share of its speed a control point keeps each tick
-    private static final double GRAVITY = 0.08;
-    private static final double DAMPING = 0.55;
-    private static final double MAX_SPEED = 1.0;
-    private static final double REST_SPEED = 0.02;
-    // how long the swing takes to die away once the plugs are left alone
-    private static final int FADE_TICKS = 60;
-    private static final int ITERATIONS = 8;
-    // share of the wire a moved plug needs that comes off its end, the rest is pulled along behind it
-    private static final double PAY_OUT_SHARE = 0.6;
-    // how fast a moved plug reels in wire it doesn't need, and how short a stretch gets before its point is dropped
-    private static final double REEL_PER_TICK = 0.15;
-    // only this much more wire than wanted is reeled in, so paying out and reeling in never fight
-    private static final double REEL_SLACK = 0.5;
-    private static final double MIN_STRETCH = 0.3;
-    // still pulled tighter than this after paying out at the plugs, the whole wire pays out
-    private static final double PAY_OUT_AT = 1.01;
-    // a little stiffness: corners sharper than about 60 degrees straighten out toward their neighbours
-    private static final double STIFF_COS = 0.92;
-    private static final double STIFF_RANGE = 0.5;
-    private static final double STIFFNESS = 0.35;
-    // what a resting point lies on may shift this much before the wire wakes up
-    private static final double SUPPORT_SHIFT = 0.05;
+    // how far apart the nodes are along the wire; a stretch longer than SPLIT_AT gets a node in its middle, nodes
+    // closer together than MERGE_AT are merged
+    static final double NODE_GAP = 0.5;
+    private static final double SPLIT_AT = NODE_GAP * 1.5;
+    private static final double MERGE_AT = NODE_GAP * 0.4;
+    // each tick is worked out in SUBSTEPS steps, each with ITERATIONS passes over the wire
+    private static final int SUBSTEPS = 6;
+    private static final int ITERATIONS = 12;
+    // fall per tick squared, and the share of its speed a node keeps each tick
+    private static final double GRAVITY = 0.1;
+    private static final double DAMPING = 0.25;
+    private static final double FALL_DAMPING = 0.8;
+    // most a node carries on moving per tick on its own
+    private static final double MAX_SPEED = 0.15;
+    private static final double MAX_FALL = 0.6;
+    // a node slower than this per tick stops
+    private static final double STILL = 0.004;
+    // stiffness: a node and the one after next stay at least this share of the wire between them apart, so the wire
+    // can't bend sharper than about 13 degrees over a node
+    private static final double BEND = 0.993;
+    private static final double BEND_WIDE = 0.985;
+    // share of the way to straight out of its plug the node next to a plug turns each pass
+    private static final double PLUG_STRAIGHT = 0.3;
+    // a node touching something loses this share of its sliding each step, and doesn't slide at all below GRIP
+    private static final double FRICTION = 0.6;
+    private static final double GRIP = 0.004;
+    // nodes this close to a plug don't collide, the plug may sit inside a socket or device
+    private static final double ANCHOR_KEEP = 1.0;
+    // the hand leaves at least this much extra wire on its side when it reels in
+    private static final double REEL_SLACK = 0.3;
+    // while held: each side of the hand keeps this much wire for its straight way, and reels at most this fast
+    private static final double HOLD_SLACK = 1.1;
+    private static final double HOLD_EXTRA = 0.3;
+    private static final double HOLD_REEL_PER_TICK = 0.6;
+    // a side of the hand laid out longer than this share of its wire is being pulled
+    private static final double PULLED = 1.03;
+    // a side of the hand with less wire than this share of its straight way pays out
+    private static final double TIGHT = 1.03;
+    // a plug carried away pays out to this share of the way to its first node
+    private static final double UNROLL = 1.02;
+    // spacing of the points the wire is drawn through
+    private static final double DRAW_STEP = 0.3;
+    // share of the way to the middle of its neighbours a free node eases each step
+    private static final double SMOOTH = 0.25;
+    private static final double MIN_STRETCH = 0.15;
+    // held and laid out this much past its full length, the hand can't pull it further
+    private static final double PAY_OUT_AT = 1.02;
 
+    // the nodes, plug tip first and last
     final List<Vector3d> controls;
-    // where each control point was last tick, the difference is its speed
+    // where each node was a tick ago, the difference is its speed
     final List<Vector3d> previous;
-    // length of wire between neighbouring control points
+    // length of wire between neighbouring nodes
     final List<Double> rest;
+    // the curve drawn, through the plugs and all nodes
     List<Vector3d> current;
+    // which nodes touched something last tick, for the debug view
+    boolean[] touching = new boolean[0];
     int count;
     int quiet;
-    // ticks since a plug last moved
+    // ticks since a plug or the hand last moved
     int idle;
     // ticks spent awake in a row, for the debug log
     int awake;
-    // length of the way between the plugs pulled tight around what is in between, NaN until measured
     double span = Double.NaN;
-    // height each control point rested on when the wire went to sleep, NaN for one hanging free
-    private double[] support;
+    // the node held in hand, -1 for none, and where the hand is
+    int pin = -1;
+    final Vector3d pinAt = new Vector3d();
+    // where the hand was last tick
+    final Vector3d lastPinAt = new Vector3d();
+    // how much wire has come out of each plug in all,
+    private double spoolA;
+    // step number of the first point between the plugs in current, MIN_VALUE when the points carry none
+    int firstId = Integer.MIN_VALUE;
+    // current near each plug in that plug's own space, see NozzleCables.local
+    List<Vector3d> localA = List.of();
+    List<Vector3d> localB = List.of();
+    private double spoolB;
+    // where the plug ends were last tick
+    private final Vector3d lastA = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+    private final Vector3d lastB = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+    // whether wire was reeled in this tick, the wire stays awake while it is
+    boolean reeling;
+    // whether the hand pulls the wire tighter than it can give, at full length
+    boolean overstretched;
+    // which nodes lay on something when the wire went to sleep
+    private boolean[] supported;
 
+    // a wire lying along points, as long as length or the points, whichever is longer
     CableDrag(List<Vector3d> points, double length) {
-        int[] kept = CableSpline.keptIndices(points, CONTROL_GAP);
-        double[] arc = new double[points.size()];
-        for (int i = 1; i < points.size(); i++) {
-            arc[i] = arc[i - 1] + points.get(i).distance(points.get(i - 1));
+        double arc = NozzleCables.polylineLength(points);
+        double wire = Math.max(length, arc);
+        int n = Math.max(3, (int) Math.ceil(wire / NODE_GAP) + 1);
+        List<Vector3d> nodes = CableSpline.resample(points, n);
+        controls = new ArrayList<>(n);
+        previous = new ArrayList<>(n);
+        rest = new ArrayList<>(n - 1);
+        for (Vector3d p : nodes) {
+            controls.add(new Vector3d(p));
+            previous.add(new Vector3d(p));
         }
-        controls = new ArrayList<>(kept.length);
-        previous = new ArrayList<>(kept.length);
-        for (int i : kept) {
-            controls.add(new Vector3d(points.get(i)));
-            previous.add(new Vector3d(points.get(i)));
-        }
-        rest = new ArrayList<>(kept.length - 1);
-        for (int i = 0; i + 1 < kept.length; i++) {
-            rest.add(Math.max(1.0e-3, arc[kept[i + 1]] - arc[kept[i]]));
-        }
-        // laid out shorter than the wire is: the slack is spread over it and sags
-        double sum = restLength();
-        if (length > sum) {
-            double scale = length / sum;
-            for (int i = 0; i < rest.size(); i++) {
-                rest.set(i, rest.get(i) * scale);
-            }
-        }
-        current = new ArrayList<>(points.size());
-        for (Vector3d p : points) {
-            current.add(new Vector3d(p));
-        }
-        count = points.size();
-    }
-
-    // picks up from a wire laid by hand: these exact control points, so it lies on just as it was let go
-    CableDrag(List<Vector3d> laid, List<Vector3d> points) {
-        controls = new ArrayList<>(laid.size());
-        previous = new ArrayList<>(laid.size());
-        for (Vector3d c : laid) {
-            controls.add(new Vector3d(c));
-            previous.add(new Vector3d(c));
-        }
-        rest = new ArrayList<>(laid.size() - 1);
-        for (int i = 0; i + 1 < laid.size(); i++) {
-            rest.add(Math.max(1.0e-3, laid.get(i).distance(laid.get(i + 1))));
+        for (int i = 0; i + 1 < n; i++) {
+            rest.add(wire / (n - 1));
         }
         current = new ArrayList<>(points.size());
         for (Vector3d p : points) {
@@ -122,13 +133,16 @@ final class CableDrag {
         return sum;
     }
 
-    // one tick: the ends go to the plugs, the rest swings, sags and trails behind. returns how far a control point moved
-    // a and b are where the wire leaves the plugs, plugA and plugB the plug centres
+    // one tick. a and b are where the wire leaves the plugs, plugA and plugB the plug centres. wanted is how much wire
+    // the way between the plugs (and the hand) needs, -1 when unknown. returns how far a node moved
     double tick(Level level, Vector3d a, Vector3d b, Vector3d plugA, Vector3d plugB, double maxLength, boolean movedA,
                 boolean movedB, double wanted) {
-        // wire lying on a ship or another sable body goes along with it first, before anything else looks at it
+        CableCollision world = new CableCollision(level);
+        // wire lying on a ship or another sable body goes along with it first
         for (int i = 1; i < controls.size() - 1; i++) {
-            CableUnstick.carry(level, controls.get(i), previous.get(i));
+            if (i != pin) {
+                CableUnstick.carry(level, controls.get(i), previous.get(i));
+            }
         }
         List<Vector3d> before = new ArrayList<>(controls.size());
         for (Vector3d c : controls) {
@@ -136,128 +150,156 @@ final class CableDrag {
         }
         controls.get(0).set(a);
         controls.get(controls.size() - 1).set(b);
-        // a plug carried off pulls new wire off its end, part of the way: the nearest stretch comes along
-        if (movedA) {
-            payOut(0, maxLength);
-        }
-        if (movedB) {
-            payOut(rest.size() - 1, maxLength);
-        }
-        // more wire out than the way between the plugs needs: a moved plug reels the extra back in
-        if (wanted > 0.0 && restLength() > wanted + REEL_SLACK) {
+        boolean held = pin > 0 && pin < controls.size() - 1;
+        reeling = false;
+        // a moved plug works like a reel: carried away it pays out all the wire it needs, so the wire comes out of
+        // it instead of being dragged along; carried back over its own wire it takes in what it passes
+        if (!held) {
             if (movedA) {
-                reelIn(true, Math.min(REEL_PER_TICK, restLength() - wanted));
+                reeling |= plugEnd(true, a, lastA, maxLength);
             }
-            if (movedB && restLength() > wanted) {
-                reelIn(false, Math.min(REEL_PER_TICK, restLength() - wanted));
+            if (movedB) {
+                reeling |= plugEnd(false, b, lastB, maxLength);
             }
         }
+        lastA.set(a);
+        lastB.set(b);
+        if (held) {
+            // in hand, each side of the hand is reeled on its own: pushing the wire toward a plug takes the wire
+            // between hand and plug back into that plug, fast enough to keep up with the hand
+            // only the plug nearest the hand takes wire in, the other only pays out
+            boolean nearA = a.distance(pinAt) <= b.distance(pinAt);
+            reeling |= reelSide(true, a, maxLength, nearA);
+            reeling |= reelSide(false, b, maxLength, !nearA);
+        }
+        lastPinAt.set(pinAt);
         split();
+        idle = movedA || movedB || held ? 0 : idle + 1;
 
-        boolean[] resting = new boolean[controls.size()];
-        // a point that ended up inside a block, from an old save or a block placed onto the wire, is put back out first:
-        // every move below starts with a ray, which can't leave a block it starts in
-        for (int i = 1; i < controls.size() - 1; i++) {
-            if (CableUnstick.pushOut(level, controls.get(i))) {
-                previous.get(i).set(controls.get(i));
-            }
-        }
-        // left alone, the swing dies away over a few seconds whatever happens
-        idle = movedA || movedB ? 0 : idle + 1;
-        double damping = DAMPING * Math.max(0.0, 1.0 - idle / (double) FADE_TICKS);
         int n = controls.size();
-        // momentum and gravity, stopped by whatever is in the way
-        Vector3d target = new Vector3d();
-        for (int i = 1; i < n - 1; i++) {
-            Vector3d c = controls.get(i);
-            Vector3d prev = previous.get(i);
-            Vector3d velocity = new Vector3d(c).sub(prev).mul(damping);
-            // the last trace of a swing is dropped, so the wire comes to a full stop instead of trembling
-            if (velocity.lengthSquared() < REST_SPEED * REST_SPEED) {
-                velocity.zero();
+        touching = new boolean[n];
+        // speed per step, from the move last tick
+        Vector3d[] speed = new Vector3d[n];
+        for (int i = 0; i < n; i++) {
+            Vector3d v = new Vector3d(controls.get(i)).sub(previous.get(i));
+            // a thick cable carries almost no swing sideways or upward, that is what made it wobble and whip at
+            // speed. falling it keeps, it is heavy and drops
+            v.x *= DAMPING;
+            v.z *= DAMPING;
+            v.y *= v.y < 0.0 ? FALL_DAMPING : DAMPING;
+            if (v.length() < STILL) {
+                v.zero();
             }
-            velocity.y -= GRAVITY;
-            if (velocity.length() > MAX_SPEED) {
-                velocity.normalize(MAX_SPEED);
+            // a thick cable is heavy and slow: no node keeps more than this much speed, so nothing whips
+            double flat = Math.hypot(v.x, v.z);
+            if (flat > MAX_SPEED) {
+                v.x *= MAX_SPEED / flat;
+                v.z *= MAX_SPEED / flat;
             }
-            prev.set(c);
-            target.set(c).add(velocity);
-            if (CableUnstick.sweep(level, c, target)) {
-                // lying on something: it grips and doesn't slide on
-                prev.set(c);
-                resting[i] = true;
+            // falling is not held back as much, the wire is heavy and drops
+            v.y = Math.max(-MAX_FALL, Math.min(MAX_SPEED, v.y));
+            speed[i] = v.div(SUBSTEPS);
+        }
+        double fall = GRAVITY / (SUBSTEPS * SUBSTEPS);
+        Vector3d handFrom = held ? new Vector3d(controls.get(pin)) : null;
+        Vector3d[] start = new Vector3d[n];
+        Vector3d normal = new Vector3d();
+        for (int step = 0; step < SUBSTEPS; step++) {
+            for (int i = 1; i < n - 1; i++) {
+                Vector3d c = controls.get(i);
+                start[i] = new Vector3d(c);
+                if (i == pin) {
+                    c.set(handFrom).lerp(pinAt, (step + 1) / (double) SUBSTEPS);
+                } else {
+                    c.add(speed[i]);
+                    c.y -= fall;
+                }
             }
-        }
-        // the wire holds together and resists sharp bends. worked out freely first, then each point moves there along
-        // a ray, so nothing is ever pushed into a block or a wall and needs pushing back out
-        List<Vector3d> free = new ArrayList<>(n);
-        for (Vector3d c : controls) {
-            free.add(new Vector3d(c));
-        }
-        // each stretch pulls both its ends toward each other by the same amount, the plugs don't give way. run from
-        // alternating sides so the wire doesn't lean toward one plug and swing back and forth between them
-        for (int it = 0; it < ITERATIONS; it++) {
-            boolean forward = (it & 1) == 0;
-            for (int k = 0; k < n - 1; k++) {
-                int i = forward ? k : n - 2 - k;
-                link(free.get(i), free.get(i + 1), rest.get(i), i > 0, i + 1 < n - 1);
+            for (int it = 0; it < ITERATIONS; it++) {
+                boolean forward = (it & 1) == 0;
+                for (int k = 0; k < n - 1; k++) {
+                    int i = forward ? k : n - 2 - k;
+                    link(i, i + 1, rest.get(i), n);
+                }
+                for (int k = 0; k + 2 < n; k++) {
+                    int i = forward ? k : n - 3 - k;
+                    unfold(i, i + 2, BEND * (rest.get(i) + rest.get(i + 1)), n);
+                }
+                // the wire leaves the plug straight out of its outlet and only then bends, no kink right at the plug
+                if (n > 2) {
+                    straightenAtPlug(plugA, 0, 1, n);
+                    straightenAtPlug(plugB, n - 1, n - 2, n);
+                }
+                // and over three stretches too, so the wire bends in a wide arc like a thick cable, not a lasso
+                for (int k = 0; k + 3 < n; k++) {
+                    int i = forward ? k : n - 4 - k;
+                    unfold(i, i + 3, BEND_WIDE * (rest.get(i) + rest.get(i + 1) + rest.get(i + 2)), n);
+                }
             }
-        }
-        for (int i = 1; i < n - 1; i++) {
-            CableUnstick.slide(level, controls.get(i), free.get(i));
-        }
-        // sharp bends ease toward a curve, once a tick and gently. this only shapes the wire, it adds no swing, so it
-        // settles into a balance with gravity instead of pumping the wire up and down
-        List<Vector3d> eased = new ArrayList<>(n);
-        for (Vector3d c : controls) {
-            eased.add(new Vector3d(c));
-        }
-        stiffen(eased, resting, -1);
-        Vector3d was = new Vector3d();
-        for (int i = 1; i < n - 1; i++) {
-            Vector3d c = controls.get(i);
-            was.set(c);
-            CableUnstick.slide(level, c, eased.get(i));
-            previous.get(i).add(c).sub(was);
-        }
-        drape(level);
-        wrap(level);
-        n = controls.size();
-        // left alone, a wire that the blocks keep stretched takes the length it lies in: otherwise its pull fights the
-        // blocks and gravity every tick and the wire never stops trembling
-        if (!movedA && !movedB) {
-            relax(maxLength);
-        }
-        // at full length and still stretched: the plugs drag the wire along
-        if (movedA || movedB) {
-            double stretched = 0.0;
-            for (int i = 0; i < n - 1; i++) {
-                stretched += controls.get(i).distance(controls.get(i + 1));
+            // a little bending stiffness: each free node eases toward the middle of its neighbours, so the wire rounds
+            // itself off into a smooth curve instead of kinking at the nodes
+            for (int i = 1; i < n - 1; i++) {
+                if (weight(i, n) > 0.0) {
+                    Vector3d mid = new Vector3d(controls.get(i - 1)).add(controls.get(i + 1)).mul(0.5);
+                    controls.get(i).lerp(mid, SMOOTH);
+                }
             }
-            double length = restLength();
-            if (stretched > length * PAY_OUT_AT) {
-                double scale = Math.min(maxLength, stretched) / length;
-                if (scale > 1.0) {
-                    for (int i = 0; i < rest.size(); i++) {
-                        rest.set(i, rest.get(i) * scale);
+            // out of the blocks and sable bodies, then friction where it touches
+            for (int i = 1; i < n - 1; i++) {
+                Vector3d c = controls.get(i);
+                if (i == pin || c.distance(plugA) < ANCHOR_KEEP || c.distance(plugB) < ANCHOR_KEEP) {
+                    speed[i] = new Vector3d(c).sub(start[i]);
+                    continue;
+                }
+                boolean hit = world.resolveAll(c, start[i], normal);
+                if (hit) {
+                    touching[i] = true;
+                    // static friction: a tiny tug doesn't move a node lying on something, so the wire lies still
+                    Vector3d moveBy = new Vector3d(c).sub(start[i]);
+                    Vector3d slide = new Vector3d(moveBy).sub(new Vector3d(normal).mul(moveBy.dot(normal)));
+                    if (slide.length() < GRIP) {
+                        c.sub(slide);
                     }
                 }
-            }
-        }
-
-        // a while after the plugs last moved, the little to-and-fro the wire still does against blocks is cut off: a
-        // point that would only shift a hair stays where it was, so a wire that has found its place lies still
-        if (idle > HOLD_STILL_AFTER && before.size() == controls.size()) {
-            for (int i = 1; i < controls.size() - 1; i++) {
-                if (before.get(i).distance(controls.get(i)) < JITTER) {
-                    controls.get(i).set(before.get(i));
-                    previous.get(i).set(before.get(i));
+                speed[i] = new Vector3d(c).sub(start[i]);
+                if (hit) {
+                    // sliding friction only slows what it carries on with: the pull of the wire itself always wins,
+                    // so the wire can be dragged over the ground
+                    double into = speed[i].dot(normal);
+                    Vector3d along = new Vector3d(speed[i]).sub(new Vector3d(normal).mul(into));
+                    speed[i].set(along.mul(1.0 - FRICTION)).add(new Vector3d(normal).mul(Math.max(0.0, into)));
                 }
             }
         }
+        for (int i = 0; i < n; i++) {
+            previous.get(i).set(controls.get(i)).sub(new Vector3d(speed[i] == null ? new Vector3d() : speed[i]).mul(SUBSTEPS));
+        }
+        previous.get(0).set(controls.get(0));
+        previous.get(n - 1).set(controls.get(n - 1));
+
+        // out to its full length, a carried plug has no more wire to give: it drags its wire along behind it, the whole
+        // length at once like a stiff cable, instead of the wire stretching
+        if (!held && restLength() >= maxLength - 1.0e-3 && (movedA || movedB)) {
+            follow(movedA, world, plugA, plugB, normal);
+        }
+        // at full length and still pulled tight: the hand can't pull it any further. wire only ever comes out at the
+        // plugs, never all along it, so the slack doesn't pile up anywhere
+        double stretched = 0.0;
+        for (int i = 0; i < n - 1; i++) {
+            stretched += controls.get(i).distance(controls.get(i + 1));
+        }
+        overstretched = held && stretched > maxLength * PAY_OUT_AT;
+
+        // the curve drawn: smooth through the plugs and all nodes, then taken out of any block it cuts through
         List<Vector3d> curve = CableSpline.sample(CableSpline.withPlugs(plugA, controls, plugB));
-        count = Math.max(count, (int) Math.ceil(NozzleCables.polylineLength(curve) / NozzleCableRope.SEGMENT) + 1);
-        current = CableUnstick.freed(level, CableSpline.resample(curve, count), plugA, plugB);
+        List<Vector3d> drawn = sampleWire(curve, Math.max(DRAW_STEP, maxLength * 1.5 / 240.0));
+        for (int i = 1; i < drawn.size() - 1; i++) {
+            Vector3d p = drawn.get(i);
+            if (p.distance(plugA) >= ANCHOR_KEEP && p.distance(plugB) >= ANCHOR_KEEP) {
+                world.resolveAll(p, p, normal);
+            }
+        }
+        current = drawn;
 
         double moved = 0.0;
         if (before.size() == controls.size()) {
@@ -270,211 +312,300 @@ final class CableDrag {
         return moved;
     }
 
-    // a stretch that cuts through a block gets a new control point just outside it, at the corner the wire would
-    // run around. so a wire led past a block bends around it instead of riding up over it
-    // nothing holds a bit of wire up above the line between its neighbours unless something is under it: such a hump
-    // drops onto whatever is below, down to that line at most. a wire over a block keeps lying on the block
-    private void relax(double maxLength) {
-        double total = restLength();
-        for (int i = 0; i < rest.size() && i + 1 < controls.size(); i++) {
-            double d = controls.get(i).distance(controls.get(i + 1));
-            double extra = d - rest.get(i);
-            if (extra <= 0.0) {
-                continue;
-            }
-            extra = Math.min(extra, maxLength - total);
-            if (extra <= 0.0) {
-                return;
-            }
-            rest.set(i, rest.get(i) + extra);
-            total += extra;
-        }
+    private double weight(int i, int n) {
+        return i == 0 || i == n - 1 || i == pin ? 0.0 : 1.0;
     }
 
-    private void drape(Level level) {
+    // follow the leader from one plug: each node in turn is pulled to within its stretch of the one before it, so a
+    // pull at the plug reaches the far end of the wire in one go. moved nodes keep out of blocks and carry no swing
+    private void follow(boolean fromA, CableCollision world, Vector3d plugA, Vector3d plugB, Vector3d normal) {
         int n = controls.size();
-        Vector3d was = new Vector3d();
-        for (int i = 1; i < n - 1; i++) {
-            Vector3d prev = controls.get(i - 1);
+        for (int k = 1; k < n - 1; k++) {
+            int i = fromA ? k : n - 1 - k;
+            Vector3d leader = controls.get(fromA ? i - 1 : i + 1);
+            double length = rest.get(fromA ? i - 1 : i);
             Vector3d c = controls.get(i);
-            Vector3d next = controls.get(i + 1);
-            double toPrev = Math.hypot(c.x - prev.x, c.z - prev.z);
-            double toNext = Math.hypot(c.x - next.x, c.z - next.z);
-            double t = toPrev + toNext < 1.0e-6 ? 0.5 : toPrev / (toPrev + toNext);
-            double chord = prev.y + (next.y - prev.y) * t;
-            if (c.y <= chord + DRAPE_SLACK) {
+            double d = c.distance(leader);
+            if (d <= length || d < 1.0e-9) {
                 continue;
             }
-            was.set(c);
-            CableUnstick.sweep(level, c, new Vector3d(c.x, chord, c.z));
-            previous.get(i).add(c).sub(was);
+            Vector3d was = new Vector3d(c);
+            c.sub(leader).mul(length / d).add(leader);
+            if (c.distance(plugA) >= ANCHOR_KEEP && c.distance(plugB) >= ANCHOR_KEEP) {
+                world.resolveAll(c, was, normal);
+            }
+            previous.get(i).add(new Vector3d(c).sub(was));
         }
     }
 
-    private void wrap(Level level) {
-        int added = 0;
-        for (int i = 0; i + 1 < controls.size() && added < MAX_WRAPS; i++) {
-            if (rest.get(i) < MIN_WRAP_STRETCH) {
-                continue;
-            }
-            Vector3d p = controls.get(i);
-            Vector3d q = controls.get(i + 1);
-            Vector3d middle = new Vector3d(p).add(q).mul(0.5);
-            Vector3d corner = new Vector3d(middle);
-            if (!CableUnstick.pushOut(level, corner)) {
-                continue;
-            }
-            // a little further out, so the wire rounds the corner in a wider bend instead of scraping it
-            // the extra room is only sideways, around a wall. over the top the wire lies right on the block, not on a hump
-            Vector3d outward = new Vector3d(corner).sub(middle);
-            outward.y = 0.0;
-            if (outward.lengthSquared() > 1.0e-4) {
-                Vector3d wider = new Vector3d(outward).normalize(WRAP_MARGIN).add(corner);
-                if (!CableUnstick.pushOut(level, new Vector3d(wider))) {
-                    corner.set(wider);
-                }
-            }
-            double toP = corner.distance(p);
-            double toQ = corner.distance(q);
-            double share = toP + toQ < 1.0e-9 ? 0.5 : toP / (toP + toQ);
-            double length = rest.get(i);
-            controls.add(i + 1, corner);
-            previous.add(i + 1, new Vector3d(corner));
-            rest.set(i, length * share);
-            rest.add(i + 1, length * (1.0 - share));
-            added++;
-            i++;
+    // keeps two nodes no further apart than the wire between them
+    private void link(int i, int j, double length, int n) {
+        double wi = weight(i, n);
+        double wj = weight(j, n);
+        if (wi + wj == 0.0) {
+            return;
         }
+        Vector3d p = controls.get(i);
+        Vector3d q = controls.get(j);
+        double d = p.distance(q);
+        if (d <= length || d < 1.0e-9) {
+            return;
+        }
+        Vector3d correction = new Vector3d(q).sub(p).mul((d - length) / d / (wi + wj));
+        p.add(new Vector3d(correction).mul(wi));
+        q.sub(correction.mul(wj));
     }
 
-    // remembers what each control point lies on, for noticing when it goes away
+    // turns the node next to a plug toward the line straight out of the plug, at the distance it already has: the wire
+    // leaves the plug straight, but the node is never pushed away, so a plug can still come up to its wire and reel
+    // it in
+    private void straightenAtPlug(Vector3d plug, int tip, int i, int n) {
+        if (weight(i, n) == 0.0) {
+            return;
+        }
+        Vector3d out = new Vector3d(controls.get(tip)).sub(plug);
+        if (out.lengthSquared() < 1.0e-9) {
+            return;
+        }
+        out.normalize();
+        Vector3d c = controls.get(i);
+        double d = c.distance(controls.get(tip));
+        Vector3d straight = new Vector3d(out).mul(d).add(controls.get(tip));
+        c.lerp(straight, PLUG_STRAIGHT);
+    }
+
+    // keeps a node and the one after next at least min apart, so the wire bends in a curve instead of folding
+    private void unfold(int i, int k, double min, int n) {
+        double wi = weight(i, n);
+        double wk = weight(k, n);
+        if (wi + wk == 0.0) {
+            return;
+        }
+        Vector3d p = controls.get(i);
+        Vector3d q = controls.get(k);
+        double d = p.distance(q);
+        if (d >= min || d < 1.0e-9) {
+            return;
+        }
+        Vector3d correction = new Vector3d(q).sub(p).mul((d - min) / d / (wi + wk));
+        p.add(new Vector3d(correction).mul(wi));
+        q.sub(correction.mul(wk));
+    }
+
+    // remembers which nodes lie on something, to notice when that goes away
     void sleep(Level level) {
-        support = new double[controls.size()];
+        CableCollision world = new CableCollision(level);
+        supported = new boolean[controls.size()];
         for (int i = 1; i < controls.size() - 1; i++) {
-            support[i] = CableUnstick.support(level, controls.get(i));
+            supported[i] = world.touching(controls.get(i));
         }
         for (int i = 0; i < controls.size(); i++) {
             previous.get(i).set(controls.get(i));
         }
     }
 
-    // whether what the sleeping wire lies on moved or went away, like a ship sailing off beneath it
+    // whether what the sleeping wire lies on went away, or a block was put where the wire is
     boolean supportChanged(Level level) {
-        if (support == null || support.length != controls.size()) {
+        if (supported == null || supported.length != controls.size()) {
             return true;
         }
+        CableCollision world = new CableCollision(level);
+        Vector3d normal = new Vector3d();
         for (int i = 1; i < controls.size() - 1; i++) {
-            if (Double.isNaN(support[i])) {
-                continue;
+            Vector3d c = controls.get(i);
+            if (supported[i] && !world.touching(c)) {
+                return true;
             }
-            double now = CableUnstick.support(level, controls.get(i));
-            if (Double.isNaN(now) || Math.abs(now - support[i]) > SUPPORT_SHIFT) {
+            Vector3d probe = new Vector3d(c);
+            world.resolve(probe, c, normal);
+            if (probe.distanceSquared(c) > 1.0e-4) {
                 return true;
             }
         }
         return false;
     }
 
-    // the wire between a plug and its neighbouring control point grows part of the way to reach the plug
-    private void payOut(int segment, double maxLength) {
-        double reach = controls.get(segment).distance(controls.get(segment + 1));
-        double room = maxLength - restLength();
-        double grow = Math.min((reach - rest.get(segment)) * PAY_OUT_SHARE, room);
-        if (grow > 0.0) {
-            rest.set(segment, rest.get(segment) + grow);
+    // one side of the hand, between it and a plug, works like a reel at that plug: pulled tight, the plug pays out
+    // as much wire as the pull needs, so the wire really comes out of the plug instead of dragging everything along;
+    // brought closer, the plug takes the extra back in, so the whole wire gets shorter
+    private boolean reelSide(boolean atA, Vector3d plug, double maxLength, boolean mayReel) {
+        int from = atA ? 0 : pin;
+        int to = atA ? pin : rest.size();
+        double length = 0.0;
+        double laid = 0.0;
+        for (int i = from; i < to; i++) {
+            length += rest.get(i);
+            laid += controls.get(i).distance(controls.get(i + 1));
+        }
+        // no slack left between hand and plug, or still stretched: the plug pays out. slack lying around is used up
+        // first, so pulling drags the wire along until it runs straight, then the wire comes out of the plug
+        double straight = plug.distance(pinAt);
+        if (length < straight * TIGHT || laid > length * PULLED) {
+            int seg = atA ? 0 : rest.size() - 1;
+            double grow = Math.min(Math.max(straight * TIGHT - length, (laid - length) * 0.5), maxLength - restLength());
+            if (grow > 0.0) {
+                rest.set(seg, rest.get(seg) + grow);
+                spool(atA, grow);
+            }
+            return false;
+        }
+        // wire is only taken in while the hand moves toward this plug, by as much as it came closer: the plug never
+        // reels in on its own
+        double closer = plug.distance(lastPinAt) - plug.distance(pinAt);
+        double want = plug.distance(pinAt) * HOLD_SLACK + HOLD_EXTRA;
+        double extra = length - want;
+        if (!mayReel || closer <= 1.0e-3 || extra <= REEL_SLACK) {
+            return false;
+        }
+        reelPieces(atA, Math.min(Math.min(extra, closer), HOLD_REEL_PER_TICK));
+        return true;
+    }
+
+    // the plug end of the wire as the plug moves: the stretch to the first node grows to reach the plug with a
+    // little slack, or, while the plug comes back toward that node, shrinks by as much as it came closer
+    private boolean plugEnd(boolean atA, Vector3d plug, Vector3d last, double maxLength) {
+        int seg = atA ? 0 : rest.size() - 1;
+        Vector3d next = controls.get(atA ? 1 : controls.size() - 2);
+        double reach = plug.distance(next);
+        double want = reach * HOLD_SLACK + HOLD_EXTRA;
+        // walking away with the plug lays the wire down straight behind it, like unrolling a real cable: just what
+        // reaches, no extra
+        if (rest.get(seg) < reach * TIGHT) {
+            double grow = Math.min(reach * UNROLL - rest.get(seg), maxLength - restLength());
+            if (grow > 0.0) {
+                rest.set(seg, rest.get(seg) + grow);
+                spool(atA, grow);
+            }
+            return false;
+        }
+        double closer = Double.isNaN(last.x) ? 0.0 : last.distance(next) - reach;
+        double extra = rest.get(seg) - want;
+        if (closer <= 1.0e-3 || extra <= 0.0) {
+            return false;
+        }
+        reelPieces(atA, Math.min(Math.min(extra, closer), HOLD_REEL_PER_TICK));
+        return true;
+    }
+
+    // reels in amount at one plug, in pieces no longer than the stretch there, so whole nodes can go in one tick
+    private void reelPieces(boolean atA, double amount) {
+        double left = amount;
+        for (int guard = 0; left > 1.0e-6 && guard < 16; guard++) {
+            int seg = atA ? 0 : rest.size() - 1;
+            double piece = Math.min(left, Math.max(rest.get(seg) - MIN_STRETCH * 0.5, 0.05));
+            int before = controls.size();
+            reelIn(atA, piece);
+            left -= piece;
+            if (controls.size() == before && rest.get(seg) <= MIN_STRETCH) {
+                break;
+            }
         }
     }
 
-    // takes wire back in at one plug, the stretch next to it shrinks and a control point that ends up right at the
-    // plug is dropped
+    // wire that came out of (positive) or went into (negative) a plug, kept as where along the wire the drawn points
+    // sit, so they stay on the same bit of wire
+    private void spool(boolean atA, double amount) {
+        if (atA) {
+            spoolA += amount;
+        } else {
+            spoolB += amount;
+        }
+    }
+
+    // the drawn points along the curve, step apart. they stay fixed on the wire itself: wire coming out of plug A
+    // moves them away from it, wire going in takes them in, so paying out and reeling in don't make every point
+    // slide along the wire and the wire doesn't wobble. measured from plug A: wire out of plug B only
+    // adds or drops points at B's end
+    private List<Vector3d> sampleWire(List<Vector3d> curve, double step) {
+        int n = curve.size();
+        double[] arc = new double[n];
+        for (int i = 1; i < n; i++) {
+            arc[i] = arc[i - 1] + curve.get(i).distance(curve.get(i - 1));
+        }
+        double total = arc[n - 1];
+        // the bit of wire at u along the curve is the bit at u - spoolA along the wire itself; the points sit at whole
+        // steps of that, and the step number of the first is sent along so the client keeps each point's history
+        double turns = Math.floor(spoolA / step);
+        double phase = spoolA - turns * step;
+        List<Double> at = new ArrayList<>();
+        at.add(0.0);
+        int first = Integer.MIN_VALUE;
+        int j0 = 0;
+        for (double u = phase; u < total - 1.0e-4; u = phase + (++j0) * step) {
+            if (u > 1.0e-4) {
+                if (first == Integer.MIN_VALUE) {
+                    first = j0 - (int) turns;
+                }
+                at.add(u);
+            }
+        }
+        at.add(total);
+        firstId = first;
+        List<Vector3d> out = new ArrayList<>(at.size());
+        int j = 1;
+        for (double want : at) {
+            while (j < n - 1 && arc[j] < want) {
+                j++;
+            }
+            double span = arc[j] - arc[j - 1];
+            double f = span < 1.0e-9 ? 0.0 : Math.max(0.0, Math.min(1.0, (want - arc[j - 1]) / span));
+            out.add(new Vector3d(curve.get(j - 1)).lerp(curve.get(j), f));
+        }
+        out.get(0).set(curve.get(0));
+        out.get(out.size() - 1).set(curve.get(n - 1));
+        return out;
+    }
+
+    // takes wire back in at one plug: the stretch next to it shrinks, and a node that ends up right at the plug goes
     private void reelIn(boolean atA, double amount) {
         int seg = atA ? 0 : rest.size() - 1;
         rest.set(seg, rest.get(seg) - amount);
-        if (rest.get(seg) < MIN_STRETCH && rest.size() > 1) {
+        spool(atA, -amount);
+        if (rest.get(seg) >= MIN_STRETCH) {
+            return;
+        }
+        int node = atA ? 1 : controls.size() - 2;
+        if (rest.size() > 2 && node != pin) {
             int next = atA ? 1 : seg - 1;
-            int control = atA ? 1 : controls.size() - 2;
             rest.set(next, rest.get(next) + Math.max(0.0, rest.get(seg)));
             rest.remove(seg);
-            controls.remove(control);
-            previous.remove(control);
-        } else if (rest.get(seg) < MIN_STRETCH) {
+            controls.remove(node);
+            previous.remove(node);
+            if (pin > node) {
+                pin--;
+            }
+        } else {
             rest.set(seg, MIN_STRETCH);
         }
     }
 
-    // bends sharper than the wire likes are eased toward a curve, so a lifted plug doesn't leave a right angle
-    // a heavy power cable doesn't bend tighter than about two and a half blocks: any bend sharper than that is eased
-    // toward a wider arc. a point lying on something only eases sideways, so the cable still drapes over edges.
-    // fixed is a point that stays put, the one in a hand, or -1
-    static void stiffen(List<Vector3d> controls, boolean[] resting, int fixed) {
-        int n = controls.size();
-        for (int i = 1; i < n - 1; i++) {
-            if (i == fixed) {
-                continue;
-            }
-            Vector3d prev = controls.get(i - 1);
-            Vector3d c = controls.get(i);
-            Vector3d next = controls.get(i + 1);
-            // the sharper the bend, the more it eases, with no threshold to flip back and forth across
-            double sharpness = (STIFF_COS - CableSpline.turnCos(prev, c, next)) / STIFF_RANGE;
-            if (sharpness > 0.0) {
-                Vector3d mid = new Vector3d(prev).add(next).mul(0.5);
-                double y = c.y;
-                c.lerp(mid, STIFFNESS * Math.min(1.0, sharpness));
-                if (resting != null && resting[i]) {
-                    c.y = y;
-                }
-            }
-        }
-    }
-
-    // a stretch that grew long gets a control point in its middle, so it can sag and curve like the rest
+    // a stretch that grew long gets a node in its middle, nodes crowded together are merged
     private void split() {
-        // control points crowded closer than this together are merged again, so they don't pile up over time
         for (int i = 1; i + 1 < controls.size() && rest.size() > 2; i++) {
-            if (rest.get(i - 1) + rest.get(i) < MERGE_BELOW) {
+            if (i != pin && rest.get(i - 1) + rest.get(i) < MERGE_AT * 2.0) {
                 rest.set(i - 1, rest.get(i - 1) + rest.get(i));
                 rest.remove(i);
                 controls.remove(i);
                 previous.remove(i);
+                if (pin > i) {
+                    pin--;
+                }
                 i--;
             }
         }
         for (int i = 0; i < rest.size(); i++) {
-            if (rest.get(i) > CONTROL_GAP * 2.0) {
+            if (rest.get(i) > SPLIT_AT) {
                 Vector3d mid = new Vector3d(controls.get(i)).add(controls.get(i + 1)).mul(0.5);
+                Vector3d midPrev = new Vector3d(previous.get(i)).add(previous.get(i + 1)).mul(0.5);
                 double half = rest.get(i) * 0.5;
                 controls.add(i + 1, mid);
-                previous.add(i + 1, new Vector3d(mid));
+                previous.add(i + 1, midPrev);
                 rest.set(i, half);
                 rest.add(i + 1, half);
+                if (pin >= i + 1) {
+                    pin++;
+                }
             }
-        }
-    }
-
-    // keeps two neighbouring points within length of each other, each giving way by the same share
-    private static void link(Vector3d p, Vector3d q, double length, boolean pMoves, boolean qMoves) {
-        if (!pMoves && !qMoves) {
-            return;
-        }
-        double d = p.distance(q);
-        if (d <= length || d < 1.0e-9) {
-            return;
-        }
-        Vector3d correction = new Vector3d(q).sub(p).mul((d - length) / d / ((pMoves ? 1 : 0) + (qMoves ? 1 : 0)));
-        if (pMoves) {
-            p.add(correction);
-        }
-        if (qMoves) {
-            q.sub(correction);
-        }
-    }
-
-    // keeps p within length of anchor
-    private static void pull(Vector3d p, Vector3d anchor, double length) {
-        double d = p.distance(anchor);
-        if (d > length && d > 1.0e-9) {
-            p.sub(anchor).mul(length / d).add(anchor);
         }
     }
 }

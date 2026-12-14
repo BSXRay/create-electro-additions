@@ -11,6 +11,7 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue CABLE_INSULATION_VOLTAGE;
     public static final ModConfigSpec.DoubleValue CABLE_SHOCK_DAMAGE_PER_KV;
     public static final ModConfigSpec.DoubleValue CABLE_MAX_LENGTH;
+    public static final ModConfigSpec.BooleanValue CABLE_DEBUG;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -27,6 +28,9 @@ public final class ModConfig {
         CABLE_SHOCK_DAMAGE_PER_KV = b
                 .comment("Damage (half hearts) per kilovolt above the insulation voltage when touching an overvolted wire.")
                 .defineInRange("shockDamagePerKilovolt", 1.0, 0.0, 100.0);
+        CABLE_DEBUG = b
+                .comment("Debug view of the wire physics: draws the nodes, what they touch and every curve the wire is drawn from.")
+                .define("debugView", false);
         b.pop();
         SPEC = b.build();
     }
@@ -45,6 +49,10 @@ public final class ModConfig {
 
     public static double cableMaxLength() {
         return SPEC.isLoaded() ? CABLE_MAX_LENGTH.get() : CABLE_MAX_LENGTH.getDefault();
+    }
+
+    public static boolean cableDebug() {
+        return SPEC.isLoaded() ? CABLE_DEBUG.get() : CABLE_DEBUG.getDefault();
     }
 
     public static double shockDamagePerKilovolt() {

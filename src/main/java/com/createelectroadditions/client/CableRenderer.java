@@ -32,13 +32,16 @@ import java.util.UUID;
 
 // draws each nozzle wire as a square tube with electro energetics' heavily insulated wire texture,
 // smoothed through the physics points so the sag reads as a curve and not a chain of sticks.
-// a hot wire gets a second, slightly wider glowing shell over the insulation.
+// a hot wire gets a second, slightly wider glowing shell over the insulation. with the debugView config value on,
+// every curve the wire is drawn from is shown as coloured lines on top
 public final class CableRenderer {
 
     private static final ResourceLocation WIRE_TEXTURE = ResourceLocation.fromNamespaceAndPath("electroenergetics", "block/wire");
     private static final double HALF = NozzleCableRope.RADIUS;
     private static final double GLOW_HALF = NozzleCableRope.RADIUS * 1.12;
     private static final int SUBDIVISIONS = 8;
+    // a wire steeper than this (the up part of its direction) carries its tube sides from its neighbour
+    private static final double STEEP = 0.9;
     private static final int SOFTEN_PASSES = 6;
     // a turn sharper than about 70 degrees counts as a kink or a short wiggle, a natural bend turns far less per link
     private static final double SPIKE_COS = 0.34;
@@ -103,6 +106,7 @@ public final class CableRenderer {
             if (b != null) {
                 points.set(points.size() - 1, b);
             }
+            lockEnds(level, cable, points, partial);
             // a wire out of view isn't smoothed or drawn at all
             if (frustum != null && !frustum.isVisible(bounds(points))) {
                 continue;
@@ -126,6 +130,11 @@ public final class CableRenderer {
             glows.add(Mth.clamp((cable.heat - GLOW_START) / (1f - GLOW_START), 0f, 1f));
         }
 
+        // in the debug view the wire itself isn't drawn, only the lines it is made from
+        if (ClientCables.debugOn()) {
+            paths.clear();
+            highlighted = null;
+        }
         VertexConsumer consumer = buffers.getBuffer(solid);
         for (int i = 0; i < paths.size(); i++) {
             drawTube(consumer, pose, paths.get(i), lights.get(i), sprite, camera, INSULATION);
@@ -152,6 +161,87 @@ public final class CableRenderer {
         if (anyGlow) {
             buffers.endBatch(glowing);
         }
+
+        // debug view (debugView config value): every layer the wire's look is made from, each in its own colour
+        //   green line + crosses: the physics nodes on the server, red where a node touches something, a big yellow
+        //   cross at the one in hand
+        //   grey line: the curve as the server sent it last, before the client interpolates it
+        //   pink line: that curve interpolated for this frame, ends pinned to the plugs
+        //   orange line: the smoothed path the textured wire is drawn along
+        //   cyan crosses: the plug anchors the ends are pinned to
+        if (ClientCables.debugOn()) {
+            RenderType lines = RenderType.lines();
+            VertexConsumer debugLines = buffers.getBuffer(lines);
+            for (ClientCables.Cable cable : ClientCables.all()) {
+                for (int i = 0; i + 1 < cable.points.size(); i++) {
+                    line(debugLines, pose, cable.points.get(i).latest(), cable.points.get(i + 1).latest(), camera, 170, 170, 170);
+                }
+                List<Vector3d> points = renderPoints(cable, partial);
+                Vector3d a = anchor(level, cable.subA, cable.posA, partial);
+                Vector3d b = anchor(level, cable.subB, cable.posB, partial);
+                if (a != null && !points.isEmpty()) {
+                    points.set(0, a);
+                    cross(debugLines, pose, a, 0.2, camera, 40, 230, 255);
+                }
+                if (b != null && !points.isEmpty()) {
+                    points.set(points.size() - 1, b);
+                    cross(debugLines, pose, b, 0.2, camera, 40, 230, 255);
+                }
+                lockEnds(level, cable, points, partial);
+                for (int i = 0; i + 1 < points.size(); i++) {
+                    line(debugLines, pose, points.get(i), points.get(i + 1), camera, 255, 60, 220);
+                }
+                Shape shape = SHAPES.get(cable);
+                if (shape != null && shape.path != null) {
+                    for (int i = 0; i + 1 < shape.path.size(); i++) {
+                        line(debugLines, pose, shape.path.get(i), shape.path.get(i + 1), camera, 255, 150, 30);
+                    }
+                }
+                ClientCables.Debug debug = ClientCables.debug(cable.id);
+                if (debug != null) {
+                    List<Vector3d> nodes = debug.nodes();
+                    for (int i = 0; i < nodes.size(); i++) {
+                        if (i + 1 < nodes.size()) {
+                            line(debugLines, pose, nodes.get(i), nodes.get(i + 1), camera, 60, 255, 90);
+                        }
+                        byte f = i < debug.flags().length ? debug.flags()[i] : 0;
+                        if ((f & com.createelectroadditions.network.CableDebugPacket.HELD) != 0) {
+                            cross(debugLines, pose, nodes.get(i), 0.25, camera, 255, 230, 0);
+                        } else if ((f & com.createelectroadditions.network.CableDebugPacket.TOUCHING) != 0) {
+                            cross(debugLines, pose, nodes.get(i), 0.08, camera, 255, 40, 40);
+                        } else {
+                            cross(debugLines, pose, nodes.get(i), 0.08, camera, 60, 255, 90);
+                        }
+                    }
+                }
+            }
+            buffers.endBatch(lines);
+        }
+    }
+
+    private static void cross(VertexConsumer consumer, PoseStack.Pose pose, Vector3d c, double s, Vec3 camera,
+                              int r, int g, int b) {
+        line(consumer, pose, new Vector3d(c).sub(s, 0, 0), new Vector3d(c).add(s, 0, 0), camera, r, g, b);
+        line(consumer, pose, new Vector3d(c).sub(0, s, 0), new Vector3d(c).add(0, s, 0), camera, r, g, b);
+        line(consumer, pose, new Vector3d(c).sub(0, 0, s), new Vector3d(c).add(0, 0, s), camera, r, g, b);
+    }
+
+    private static void line(VertexConsumer consumer, PoseStack.Pose pose, Vector3d p, Vector3d q, Vec3 camera,
+                             int r, int g, int b) {
+        float nx = (float) (q.x - p.x);
+        float ny = (float) (q.y - p.y);
+        float nz = (float) (q.z - p.z);
+        float len = Mth.sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1.0e-6f) {
+            return;
+        }
+        nx /= len;
+        ny /= len;
+        nz /= len;
+        consumer.addVertex(pose, (float) (p.x - camera.x), (float) (p.y - camera.y), (float) (p.z - camera.z))
+                .setColor(r, g, b, 255).setNormal(pose, nx, ny, nz);
+        consumer.addVertex(pose, (float) (q.x - camera.x), (float) (q.y - camera.y), (float) (q.z - camera.z))
+                .setColor(r, g, b, 255).setNormal(pose, nx, ny, nz);
     }
 
     // the smoothed curve of one wire and the light along it, kept while the wire's points don't change
@@ -223,6 +313,32 @@ public final class CableRenderer {
             out.add(point.renderPos(partial, new Vector3d()));
         }
         return out;
+    }
+
+    // the wire right at a plug goes with the plug as it is drawn this frame: those points are taken from the plug's own
+    // space and blended into the rest, fully at the plug and fading out along the first stretch. otherwise the plug,
+    // drawn on sable's clock, and the wire, drawn on the server's, shake against each other while the plug moves
+    private static void lockEnds(ClientLevel level, ClientCables.Cable cable, List<Vector3d> points, float partial) {
+        lockEnd(level, cable.subA, cable.localA, points, partial, true);
+        lockEnd(level, cable.subB, cable.localB, points, partial, false);
+    }
+
+    private static void lockEnd(ClientLevel level, @Nullable UUID subId, List<Vector3d> local, List<Vector3d> points,
+                                float partial, boolean fromA) {
+        if (subId == null || local.isEmpty() || points.size() < 2) {
+            return;
+        }
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !(container.getSubLevel(subId) instanceof ClientSubLevel sub)) {
+            return;
+        }
+        int k = Math.min(local.size(), points.size() / 2);
+        for (int j = 0; j < k; j++) {
+            int i = fromA ? j : points.size() - 1 - j;
+            Vector3d locked = sub.renderPose(partial).transformPosition(local.get(j), new Vector3d());
+            double w = 1.0 - j / (double) k;
+            points.get(i).lerp(locked, w);
+        }
     }
 
     @Nullable
@@ -364,21 +480,41 @@ public final class CableRenderer {
                                  @Nullable int[] lights, TextureAtlasSprite sprite, Vec3 camera, Style style) {
         int n = path.size();
         Vector3d[][] rings = new Vector3d[n][];
-        Vector3d side = null;
+        Vector3d[] tangents = new Vector3d[n];
         for (int i = 0; i < n; i++) {
             Vector3d tangent = new Vector3d(path.get(Math.min(i + 1, n - 1))).sub(path.get(Math.max(i - 1, 0)));
             if (tangent.lengthSquared() < 1.0e-10) {
-                tangent.set(0, 1, 0);
+                tangent.set(1, 0, 0);
             }
-            tangent.normalize();
-            // carry the side vector along the wire so the square tube doesn't twist at steep spots
-            Vector3d nextSide = side == null ? new Vector3d(tangent).cross(0, 1, 0) : new Vector3d(side);
-            nextSide.sub(new Vector3d(tangent).mul(nextSide.dot(tangent)));
-            if (nextSide.lengthSquared() < 1.0e-8) {
-                nextSide = new Vector3d(tangent).cross(1, 0, 0);
+            tangents[i] = tangent.normalize();
+        }
+        // the square tube must not turn about its own axis. each ring takes its sides from its own direction alone,
+        // level to the ground wherever the wire isn't steep, so no ring depends on how the rest of the wire lies and
+        // nothing spins when it moves. only steep bits, where "level" is unclear, carry the sides from their neighbour
+        Vector3d[] sides = new Vector3d[n];
+        for (int i = 0; i < n; i++) {
+            if (Math.abs(tangents[i].y) < STEEP) {
+                sides[i] = new Vector3d(tangents[i]).cross(0, 1, 0).normalize();
             }
-            side = nextSide.normalize();
-            Vector3d up = new Vector3d(side).cross(tangent).normalize();
+        }
+        for (int i = 1; i < n; i++) {
+            if (sides[i] == null && sides[i - 1] != null) {
+                sides[i] = carry(sides[i - 1], tangents[i]);
+            }
+        }
+        for (int i = n - 2; i >= 0; i--) {
+            if (sides[i] == null && sides[i + 1] != null) {
+                sides[i] = carry(sides[i + 1], tangents[i]);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            if (sides[i] == null) {
+                sides[i] = carry(new Vector3d(1, 0, 0), tangents[i]);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            Vector3d side = sides[i];
+            Vector3d up = new Vector3d(side).cross(tangents[i]).normalize();
             Vector3d c = path.get(i);
             rings[i] = new Vector3d[]{
                     corner(c, side, up, 1, 1, style.half()), corner(c, side, up, -1, 1, style.half()),
@@ -407,6 +543,15 @@ public final class CableRenderer {
                 vertex(consumer, pose, d, camera, u1, v0, light, normal, style);
             }
         }
+    }
+
+    // the side vector of the previous ring, turned just enough to stand square on the new tangent
+    private static Vector3d carry(Vector3d side, Vector3d tangent) {
+        Vector3d next = new Vector3d(side).sub(new Vector3d(tangent).mul(side.dot(tangent)));
+        if (next.lengthSquared() < 1.0e-8) {
+            next = new Vector3d(tangent).cross(1, 0, 0);
+        }
+        return next.normalize();
     }
 
     private static Vector3d corner(Vector3d center, Vector3d side, Vector3d up, int s, int u, double half) {

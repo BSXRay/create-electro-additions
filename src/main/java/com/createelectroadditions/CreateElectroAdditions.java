@@ -50,5 +50,6 @@ public class CreateElectroAdditions {
         r.playToServer(CableLinkPacket.TYPE, CableLinkPacket.STREAM_CODEC, CableLinkPacket::handle);
         r.playToServer(com.createelectroadditions.network.CableHoldPacket.TYPE, com.createelectroadditions.network.CableHoldPacket.STREAM_CODEC, com.createelectroadditions.network.CableHoldPacket::handle);
         r.playToClient(CablePointsPacket.TYPE, CablePointsPacket.STREAM_CODEC, CablePointsPacket::handle);
+        r.playToClient(com.createelectroadditions.network.CableDebugPacket.TYPE, com.createelectroadditions.network.CableDebugPacket.STREAM_CODEC, com.createelectroadditions.network.CableDebugPacket::handle);
     }
 }

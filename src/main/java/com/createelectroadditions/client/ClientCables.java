@@ -1,5 +1,6 @@
 package com.createelectroadditions.client;
 
+import com.createelectroadditions.network.CableDebugPacket;
 import com.createelectroadditions.network.CablePointsPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -37,6 +38,11 @@ public final class ClientCables {
             previousPosition.set(initial);
         }
 
+        // the newest position the server sent, before any interpolation
+        public Vector3d latest() {
+            return snapshots.isEmpty() ? position : snapshots.get(snapshots.size() - 1).position();
+        }
+
         public Vector3d renderPos(float partialTicks, Vector3d dst) {
             return dst.set(previousPosition).lerp(position, partialTicks);
         }
@@ -61,9 +67,10 @@ public final class ClientCables {
                 before.position().lerp(after.position(), f, position);
             } else if (before != null) {
                 position.set(before.position());
-                // ran out of fresh data: keep coasting along the last step for up to a tick instead of freezing
+                // ran out of fresh data: keep coasting along the last step for up to half a tick instead of freezing.
+                // not further, a wire moving fast would overshoot and swing back when the next points come in
                 if (beforeBefore != null && before.tick() > beforeBefore.tick()) {
-                    double lead = Mth.clamp(tick - before.tick(), 0.0, 1.0) / (before.tick() - beforeBefore.tick());
+                    double lead = Mth.clamp(tick - before.tick(), 0.0, 0.5) / (before.tick() - beforeBefore.tick());
                     beforeBefore.position().lerp(before.position(), 1.0 + lead, position);
                 }
             } else if (after != null) {
@@ -79,6 +86,9 @@ public final class ClientCables {
         public UUID subB;
         public BlockPos posB;
         public float heat;
+        // the newest points near each plug in that plug's own space, see CablePointsPacket
+        public List<Vector3d> localA = List.of();
+        public List<Vector3d> localB = List.of();
         public final List<Point> points = new ArrayList<>();
 
         // length changes add or drop points, usually at the start, but while the wire is held also where the hand
@@ -131,13 +141,57 @@ public final class ClientCables {
             }
         }
 
+        // the points between the plugs are matched by their step number along the wire: each keeps its own history,
+        // new ones come in where wire came out of a plug, ones gone into a plug are dropped. the plug ends stay
+        private void match(int newN, int newFirst) {
+            List<Point> old = new ArrayList<>(points);
+            int oldN = old.size();
+            List<Point> fresh = new ArrayList<>(newN);
+            fresh.add(old.get(0));
+            for (int i = 1; i < newN - 1; i++) {
+                int k = newFirst + i - 1;
+                int o = k - firstId + 1;
+                fresh.add(o >= 1 && o < oldN - 1 ? old.get(o) : null);
+            }
+            fresh.add(old.get(oldN - 1));
+            // a new point starts where the neighbouring old one is, so it grows out of the wire instead of popping in
+            for (int i = 1; i < newN - 1; i++) {
+                if (fresh.get(i) == null) {
+                    Point near = null;
+                    for (int d = 1; near == null && d < newN; d++) {
+                        if (i - d >= 0 && fresh.get(i - d) != null) {
+                            near = fresh.get(i - d);
+                        } else if (i + d < newN && fresh.get(i + d) != null) {
+                            near = fresh.get(i + d);
+                        }
+                    }
+                    Point point = new Point(near != null ? near.position : old.get(0).position);
+                    if (near != null) {
+                        point.previousPosition.set(near.previousPosition);
+                        point.snapshots.addAll(near.snapshots);
+                    }
+                    fresh.set(i, point);
+                }
+            }
+            points.clear();
+            points.addAll(fresh);
+        }
+
         private Vector3d reference(int i) {
             Point point = points.get(i);
             return point.snapshots.isEmpty() ? point.position : point.snapshots.get(point.snapshots.size() - 1).position();
         }
 
-        void accept(double tick, List<Vector3d> incoming) {
-            align(incoming);
+        // step number of the first point between the plugs, MIN_VALUE when unknown
+        private int firstId = Integer.MIN_VALUE;
+
+        void accept(double tick, List<Vector3d> incoming, int incomingFirst) {
+            if (incomingFirst != Integer.MIN_VALUE && firstId != Integer.MIN_VALUE && points.size() >= 2 && incoming.size() >= 2) {
+                match(incoming.size(), incomingFirst);
+            } else {
+                align(incoming);
+            }
+            firstId = incomingFirst;
             for (int i = 0; i < incoming.size(); i++) {
                 points.get(i).snapshots.add(new Snapshot(tick, new Vector3d(incoming.get(i))));
             }
@@ -159,6 +213,7 @@ public final class ClientCables {
     public static void accept(CablePointsPacket packet) {
         if (packet.points().isEmpty()) {
             CABLES.remove(packet.id());
+            DEBUG.remove(packet.id());
             return;
         }
         Cable cable = CABLES.computeIfAbsent(packet.id(), id -> new Cable());
@@ -168,7 +223,9 @@ public final class ClientCables {
         cable.subB = packet.subB();
         cable.posB = packet.posB();
         cable.heat = packet.heat();
-        cable.accept(packet.interpolationTick(), packet.points());
+        cable.localA = packet.localA();
+        cable.localB = packet.localB();
+        cable.accept(packet.interpolationTick(), packet.points(), packet.firstId());
         if (Double.isNaN(newestTick) || packet.interpolationTick() > newestTick) {
             newestTick = packet.interpolationTick();
         }
@@ -213,6 +270,7 @@ public final class ClientCables {
         if (mc.level != lastLevel) {
             CABLES.clear();
             lastLevel = mc.level;
+            DEBUG.clear();
             newestTick = Double.NaN;
             clock = Double.NaN;
         }
@@ -227,6 +285,26 @@ public final class ClientCables {
             }
             Vector3d p = cable.points.get(random.nextInt(cable.points.size())).position;
             mc.level.addParticle(ParticleTypes.SMOKE, p.x, p.y, p.z, 0.0, 0.03, 0.0);
+        }
+    }
+
+    // --- debug view ---
+
+    public record Debug(List<Vector3d> nodes, byte[] flags) {}
+
+    private static final Map<UUID, Debug> DEBUG = new ConcurrentHashMap<>();
+    // on with the debugView config value, which the server syncs
+    public static boolean debugOn() {
+        return com.createelectroadditions.ModConfig.cableDebug();
+    }
+
+    public static Debug debug(UUID id) {
+        return DEBUG.get(id);
+    }
+
+    public static void acceptDebug(CableDebugPacket packet) {
+        if (debugOn()) {
+            DEBUG.put(packet.id(), new Debug(packet.nodes(), packet.flags()));
         }
     }
 
