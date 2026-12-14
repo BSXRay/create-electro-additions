@@ -35,13 +35,18 @@ final class CableDrag {
     // can't bend sharper than about 13 degrees over a node
     private static final double BEND = 0.993;
     private static final double BEND_WIDE = 0.985;
+    // right at a plug the wire may bend a lot more, so it curls away in a small bend instead of standing out in a big
+    // arc: the bend constraints that reach the first or last two nodes use these
+    private static final double BEND_PLUG = 0.85;
+    private static final double BEND_WIDE_PLUG = 0.8;
+
     // share of the way to straight out of its plug the node next to a plug turns each pass
-    private static final double PLUG_STRAIGHT = 0.3;
+    private static final double PLUG_STRAIGHT = 0.15;
     // a node touching something loses this share of its sliding each step, and doesn't slide at all below GRIP
     private static final double FRICTION = 0.6;
     private static final double GRIP = 0.004;
     // nodes this close to a plug don't collide, the plug may sit inside a socket or device
-    private static final double ANCHOR_KEEP = 1.0;
+    private static final double ANCHOR_KEEP = 0.5;
     // the hand leaves at least this much extra wire on its side when it reels in
     private static final double REEL_SLACK = 0.3;
     // while held: each side of the hand keeps this much wire for its straight way, and reels at most this fast
@@ -241,7 +246,7 @@ final class CableDrag {
                 }
                 for (int k = 0; k + 2 < n; k++) {
                     int i = forward ? k : n - 3 - k;
-                    unfold(i, i + 2, BEND * (rest.get(i) + rest.get(i + 1)), n);
+                    unfold(i, i + 2, bend(i, i + 2, n, BEND, BEND_PLUG) * (rest.get(i) + rest.get(i + 1)), n);
                 }
                 // the wire leaves the plug straight out of its outlet and only then bends, no kink right at the plug
                 if (n > 2) {
@@ -251,7 +256,7 @@ final class CableDrag {
                 // and over three stretches too, so the wire bends in a wide arc like a thick cable, not a lasso
                 for (int k = 0; k + 3 < n; k++) {
                     int i = forward ? k : n - 4 - k;
-                    unfold(i, i + 3, BEND_WIDE * (rest.get(i) + rest.get(i + 1) + rest.get(i + 2)), n);
+                    unfold(i, i + 3, bend(i, i + 3, n, BEND_WIDE, BEND_WIDE_PLUG) * (rest.get(i) + rest.get(i + 1) + rest.get(i + 2)), n);
                 }
                 threadHooks(n);
             }
@@ -597,6 +602,10 @@ final class CableDrag {
         } else {
             rest.set(seg, MIN_STRETCH);
         }
+    }
+
+    private static double bend(int i, int j, int n, double normal, double nearPlug) {
+        return i <= 1 || j >= n - 2 ? nearPlug : normal;
     }
 
     // held in hand: the node goes where the hand puts it, the wire doesn't move it
