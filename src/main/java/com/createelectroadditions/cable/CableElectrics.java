@@ -5,6 +5,7 @@ import com.createelectroadditions.ModRegistry;
 import com.createelectroadditions.dock.DockContacts;
 import com.createelectroadditions.nozzle.HoseNozzleBlockEntity;
 import com.createelectroadditions.socket.NozzleDockService;
+import com.createelectroadditions.socket.NozzleSocketBlock;
 import com.george_vi.electroenergetics.CEEDamageTypes;
 import com.george_vi.electroenergetics.foundation.device.ElectricalDeviceBlock;
 import com.george_vi.electroenergetics.foundation.nodes.InWorldNode;
@@ -38,8 +39,11 @@ import java.util.concurrent.ConcurrentHashMap;
 // nozzles, heat for the renderer and the shock when the insulation is overvolted
 public final class CableElectrics {
 
-    // node 0 and 1 of a nozzle, each runs to the same node of the other nozzle and of the socket it is docked in
-    private static final int CONDUCTORS = 2;
+    // node 0 to 4 of a nozzle, each runs to the same node of the other nozzle and to the socket pin it is docked on:
+    // L1 or +, N or -, L2, L3 and the data line. a plain socket or a device only uses the first two
+    private static final int CONDUCTORS = 5;
+    // the conductor that only a socket with a data pin uses, see DataCables
+    private static final int DATA_CONDUCTOR = 4;
     // how close a body must come to the wire to touch it
     private static final double TOUCH_DISTANCE = 0.35;
     private static final double LENGTH_SYNC_STEP = 0.25;
@@ -85,6 +89,9 @@ public final class CableElectrics {
                 amps = Math.max(amps, com.createelectroadditions.compat.powergrid.PowerGridCompat.current(level, pos));
             } else if (contacts != null) {
                 for (int i = 0; i < Math.min(CONDUCTORS, contacts.nodes().length); i++) {
+                    if (contacts.nodes()[i] < 0) {
+                        continue;
+                    }
                     amps = Math.max(amps, currentThrough(results, new InWorldNode(i, pos),
                             new InWorldNode(contacts.nodes()[i], contacts.pos())));
                 }
@@ -192,7 +199,8 @@ public final class CableElectrics {
 
     public static void updateContacts(ServerLevel level) {
         InfrastructureSavedData sd = InfrastructureSavedData.load(level);
-        WireType contact = ModRegistry.NOZZLE_CONTACT_WIRE.get();
+        WireType plain = ModRegistry.NOZZLE_CONTACT_WIRE.get();
+        WireType dataContact = ModRegistry.NOZZLE_DATA_CONTACT_WIRE.get();
         for (HoseNozzleBlockEntity nozzle : List.copyOf(NozzleDockService.all())) {
             if (nozzle.getLevel() != level || nozzle.isRemoved()) {
                 continue;
@@ -204,17 +212,21 @@ public final class CableElectrics {
                 // made in power grid, see PowerGridCompat
                 contacts = null;
             }
+            // the data pin's contact lets the computercraft addon's data cables through, see DataCables
+            boolean dataPin = contacts != null && level.getBlockState(contacts.pos()).getBlock() instanceof NozzleSocketBlock socket
+                    && socket.isData();
             for (int i = 0; i < CONDUCTORS; i++) {
                 InWorldNode own = new InWorldNode(i, nozzlePos);
-                InWorldNode wanted = contacts == null || i >= contacts.nodes().length ? null
+                WireType contact = dataPin && i == DATA_CONDUCTOR ? dataContact : plain;
+                InWorldNode wanted = contacts == null || i >= contacts.nodes().length || contacts.nodes()[i] < 0 ? null
                         : new InWorldNode(contacts.nodes()[i], contacts.pos());
                 for (InWorldNodeConnection c : List.copyOf(sd.getConnections(own))) {
                     WireData data = sd.getConnectionData(c);
-                    if (data == null || data.wireType() != contact) {
+                    if (data == null || data.wireType() != plain && data.wireType() != dataContact) {
                         continue;
                     }
                     InWorldNode other = c.node1().equals(own) ? c.node2() : c.node1();
-                    if (!other.equals(wanted)) {
+                    if (!other.equals(wanted) || data.wireType() != contact) {
                         sd.removeConnectionNoDrops(c);
                     }
                 }

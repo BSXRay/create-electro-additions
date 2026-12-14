@@ -11,6 +11,14 @@ public final class ModPartialModels {
 
     public static final PartialModel SOCKET_BASE = of("block/hatch/industrial/base");
     public static final PartialModel SOCKET_BASE_POWERED = of("block/hatch/industrial/base_powered");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE = of("block/hatch/industrial/base_three_phase");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE_POWERED = of("block/hatch/industrial/base_three_phase_powered");
+    public static final PartialModel SOCKET_BASE_DATA = of("block/hatch/industrial/base_data");
+    public static final PartialModel SOCKET_BASE_DATA_POWERED = of("block/hatch/industrial/base_data_powered");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE_DATA = of("block/hatch/industrial/base_three_phase_data");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE_DATA_POWERED = of("block/hatch/industrial/base_three_phase_data_powered");
+    public static final PartialModel SOCKET_COLLAR = of("block/hatch/industrial/collar");
+    public static final PartialModel SOCKET_COLLAR_POWERED = of("block/hatch/industrial/collar_powered");
     public static final PartialModel SOCKET_LID = of("block/hatch/industrial/lid");
 
     private static PartialModel of(String path) {

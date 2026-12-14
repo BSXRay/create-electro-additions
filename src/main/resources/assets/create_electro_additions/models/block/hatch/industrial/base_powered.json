@@ -1,5 +1,4 @@
 {
-	"format_version": "26.3",
 	"credit": "Made with Blockbench",
 	"render_type": "minecraft:cutout",
 	"texture_size": [32, 32],
@@ -9,101 +8,64 @@
 	},
 	"elements": [
 		{
-			"from": [2, 0, 2],
-			"to": [14, 4, 14],
-			"rotation": {"angle": 0, "axis": "y", "origin": [2, 0, 2]},
+			"name": "plate",
+			"from": [2.5, 0, 2.5],
+			"to": [13.5, 1, 13.5],
 			"faces": {
-				"north": {"uv": [0, 12, 6, 14], "texture": "#0"},
-				"east": {"uv": [0, 12, 6, 14], "texture": "#0"},
-				"south": {"uv": [0, 12, 6, 14], "texture": "#0"},
-				"west": {"uv": [0, 12, 6, 14], "texture": "#0"},
-				"up": {"uv": [6, 6, 0, 0], "texture": "#0"},
-				"down": {"uv": [6, 6, 0, 12], "texture": "#0"}
+				"north": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"east": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"south": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"west": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"up": {"uv": [0, 0, 4, 4], "texture": "#0"},
+				"down": {"uv": [0, 0, 4, 4], "texture": "#0"}
 			}
 		},
 		{
-			"from": [13, 4, 13],
-			"to": [3, 1, 3],
-			"rotation": {"angle": 0, "axis": "y", "origin": [12, 4, 12]},
+			"name": "lamp",
+			"from": [7, 0.2, 2.3],
+			"to": [9, 0.8, 2.5],
 			"faces": {
-				"north": {"uv": [0.5, 7, 5.5, 5.5], "texture": "#0"},
-				"east": {"uv": [0.5, 7, 5.5, 5.5], "texture": "#0"},
-				"south": {"uv": [0.5, 7, 5.5, 5.5], "texture": "#0"},
-				"west": {"uv": [0.5, 7, 5.5, 5.5], "texture": "#0"}
+				"north": {"uv": [12, 0, 14, 2], "texture": "#0"},
+				"east": {"uv": [12, 0, 14, 2], "texture": "#0"},
+				"west": {"uv": [12, 0, 14, 2], "texture": "#0"},
+				"up": {"uv": [12, 0, 14, 2], "texture": "#0"},
+				"down": {"uv": [12, 0, 14, 2], "texture": "#0"}
 			}
 		},
 		{
-			"from": [3, 3, 3],
-			"to": [13, 3, 13],
-			"rotation": {"angle": 0, "axis": "y", "origin": [2, 0, 2]},
+			"name": "connection bar",
+			"from": [5.5, 0, 13.5],
+			"to": [10.5, 2.5, 14.7],
 			"faces": {
-				"up": {"uv": [5.5, 11.5, 0.5, 6.5], "texture": "#0"}
+				"east": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"south": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"west": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"up": {"uv": [0, 0, 4, 4], "texture": "#0"}
 			}
 		},
 		{
-			"from": [7.5, 3, 6],
-			"to": [8.5, 4, 7],
-			"rotation": {"angle": 0, "axis": "y", "origin": [7.5, 3, 6]},
+			"name": "wire pin",
+			"from": [6.5, 2.5, 13.6],
+			"to": [7.5, 3.5, 14.6],
 			"faces": {
-				"north": {"uv": [8, 11, 8.5, 11.5], "texture": "#0"},
-				"east": {"uv": [8, 11, 8.5, 11.5], "texture": "#0"},
-				"south": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"},
-				"west": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"},
-				"up": {"uv": [7.5, 10.5, 8, 11], "texture": "#0"},
-				"down": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"}
+				"north": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"east": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"south": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"west": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"up": {"uv": [8, 2, 10, 4], "texture": "#0"}
 			}
 		},
 		{
-			"from": [6, 3, 8],
-			"to": [7, 4, 9],
-			"rotation": {"angle": 0, "axis": "y", "origin": [6, 3, 8]},
+			"name": "wire pin",
+			"from": [8.5, 2.5, 13.6],
+			"to": [9.5, 3.5, 14.6],
 			"faces": {
-				"north": {"uv": [8, 11, 8.5, 11.5], "texture": "#0"},
-				"east": {"uv": [8, 11, 8.5, 11.5], "texture": "#0"},
-				"south": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"},
-				"west": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"},
-				"up": {"uv": [7.5, 10.5, 8, 11], "texture": "#0"},
-				"down": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"}
-			}
-		},
-		{
-			"from": [9, 3, 8],
-			"to": [10, 4, 9],
-			"rotation": {"angle": 0, "axis": "y", "origin": [9, 3, 8]},
-			"faces": {
-				"north": {"uv": [8, 11, 8.5, 11.5], "texture": "#0"},
-				"east": {"uv": [8, 11, 8.5, 11.5], "texture": "#0"},
-				"south": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"},
-				"west": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"},
-				"up": {"uv": [7.5, 10.5, 8, 11], "texture": "#0"},
-				"down": {"uv": [7.5, 11, 8, 11.5], "texture": "#0"}
-			}
-		},
-		{
-			"from": [5.5, 0, 1],
-			"to": [10.5, 3, 2],
-			"rotation": {"angle": 0, "axis": "y", "origin": [7.5, 0, 0]},
-			"faces": {
-				"north": {"uv": [11.5, 5, 14, 6.5], "texture": "#0"},
-				"east": {"uv": [11.5, 3.5, 12, 5], "texture": "#0"},
-				"south": {"uv": [11.5, 5, 14, 6.5], "texture": "#0"},
-				"west": {"uv": [11.5, 3.5, 12, 5], "texture": "#0"},
-				"up": {"uv": [11.5, 6.5, 14, 7], "texture": "#0"},
-				"down": {"uv": [11.5, 6.5, 14, 7], "texture": "#0"}
+				"north": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"east": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"south": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"west": {"uv": [10, 2, 12, 4], "texture": "#0"},
+				"up": {"uv": [8, 2, 10, 4], "texture": "#0"}
 			}
 		}
-	],
-	"groups": [
-		0,
-		1,
-		2,
-		{
-			"name": "pins",
-			"origin": [7.5, 3, 6],
-			"scope": 0,
-			"color": 0,
-			"children": [3, 4, 5]
-		},
-		6
 	]
 }

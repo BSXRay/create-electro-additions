@@ -89,9 +89,12 @@ public class HoseNozzleBlock extends Block
         return PHYSICS_SHAPE;
     }
 
-    // --- electro energetics: the two conductor ends inside the nozzle, reached only through the wire and the socket ---
+    // --- electro energetics: the five conductor ends inside the nozzle, reached only through the wire and the socket.
+    // 0 and 1 are L1 or + and N or -, 2 and 3 are L2 and L3, which only a three phase socket uses, 4 the data line of a
+    // socket with a data pin ---
 
-    private static final Vec3[] NODES = {new Vec3(0.44, 0.5, 0.5), new Vec3(0.56, 0.5, 0.5)};
+    private static final Vec3[] NODES = {new Vec3(0.44, 0.5, 0.5), new Vec3(0.56, 0.5, 0.5), new Vec3(0.5, 0.5, 0.44),
+            new Vec3(0.5, 0.5, 0.56), new Vec3(0.5, 0.56, 0.5)};
 
     @Override
     public SimulatedDeviceType<NozzleDevice> getDevice() {
@@ -100,13 +103,13 @@ public class HoseNozzleBlock extends Block
 
     @Override
     public Map<Integer, Vec3> getNodePositions(Level level, BlockPos pos, BlockState state) {
-        return Map.of(0, NODES[0], 1, NODES[1]);
+        return Map.of(0, NODES[0], 1, NODES[1], 2, NODES[2], 3, NODES[3], 4, NODES[4]);
     }
 
     @Override
     @Nullable
     public Vec3 getNodePosition(Level level, BlockPos pos, BlockState state, int id) {
-        return id == 0 || id == 1 ? NODES[id] : null;
+        return id >= 0 && id < NODES.length ? NODES[id] : null;
     }
 
     @Override

@@ -11,9 +11,15 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.companion.math.BoundingBox3d;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 // finds rope points that ended up inside a block and lifts them back out on top of it. sable can't move single
 // rope points, so a stuck wire is built again with the corrected shape, which looks the same apart from the fix.
@@ -86,6 +92,9 @@ public final class CableUnstick {
     // goes around it and one lying on it stays on top. returns whether it moved
     public static boolean pushOut(Level level, Vector3d p) {
         boolean moved = false;
+        if (!nearby.isEmpty() && pushOutOfBodies(level, p)) {
+            moved = true;
+        }
         for (int step = 0; step < 4; step++) {
             AABB box = stuckIn(level, p);
             if (box == null) {
@@ -274,5 +283,118 @@ public final class CableUnstick {
             }
         }
         return null;
+    }
+    // --- sable bodies ---
+
+    // the sable bodies around the wire being worked on, ships, contraptions and loose blocks, but not its own two
+    // plugs. their blocks sit far away in their plots, so a point is taken into a body's own space to test them
+    private static List<SubLevel> nearby = List.of();
+    // a body counts as moving once it shifted or turned this much since last tick
+    private static final double BODY_MOVE = 1.0e-3;
+    private static final double BODY_TURN = 1.0e-7;
+
+    // finds the bodies the wire may touch, within around. null forgets them again
+    public static void near(Level level, @Nullable AABB around, @Nullable UUID skipA, @Nullable UUID skipB) {
+        if (around == null) {
+            nearby = List.of();
+            return;
+        }
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) {
+            nearby = List.of();
+            return;
+        }
+        List<SubLevel> found = new ArrayList<>();
+        for (SubLevel sub : container.queryIntersecting(new BoundingBox3d(around))) {
+            UUID id = sub.getUniqueId();
+            if (!sub.isRemoved() && !id.equals(skipA) && !id.equals(skipB)) {
+                found.add(sub);
+            }
+        }
+        nearby = found;
+    }
+
+    // whether a body near the wire moved since last tick, a ship sailing into it or out from under it
+    public static boolean anyBodyMoving() {
+        for (SubLevel sub : nearby) {
+            Pose3dc was = sub.lastPose();
+            Pose3dc now = sub.logicalPose();
+            if (was.position().distance(now.position()) > BODY_MOVE
+                    || 1.0 - Math.abs(was.orientation().dot(now.orientation())) > BODY_TURN) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // a point lying on a body, or caught inside one, goes along with it from where the body was last tick to where it
+    // is now. previous moves the same way, so riding along adds no swing. returns whether it was carried
+    public static boolean carry(Level level, Vector3d p, @Nullable Vector3d previous) {
+        for (SubLevel sub : nearby) {
+            Pose3dc was = sub.lastPose();
+            Vector3d local = was.transformPositionInverse(p, new Vector3d());
+            Vector3d below = was.transformNormalInverse(new Vector3d(0.0, -(CLEARANCE + 0.1), 0.0), new Vector3d()).add(local);
+            if (under(level, below.x, below.y, below.z) == null && stuckIn(level, local) == null) {
+                continue;
+            }
+            Vector3d moved = sub.logicalPose().transformPosition(local, new Vector3d()).sub(p);
+            if (moved.lengthSquared() < 1.0e-12) {
+                return false;
+            }
+            p.add(moved);
+            if (previous != null) {
+                previous.add(moved);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // pushOut for the blocks of the nearby bodies: in the body's own space, out through the nearest face, or the face
+    // that looks up in the world if that is not much further, so a wire on a deck stays on the deck
+    private static boolean pushOutOfBodies(Level level, Vector3d p) {
+        boolean moved = false;
+        for (SubLevel sub : nearby) {
+            Pose3dc pose = sub.logicalPose();
+            Vector3d local = pose.transformPositionInverse(p, new Vector3d());
+            Vector3d up = pose.transformNormalInverse(new Vector3d(0.0, 1.0, 0.0), new Vector3d());
+            boolean pushed = false;
+            for (int step = 0; step < 4; step++) {
+                AABB box = stuckIn(level, local);
+                if (box == null) {
+                    break;
+                }
+                double[] dist = {local.x - box.minX, box.maxX - local.x, local.y - box.minY, box.maxY - local.y,
+                        local.z - box.minZ, box.maxZ - local.z};
+                double[] upness = {-up.x, up.x, -up.y, up.y, -up.z, up.z};
+                int best = 0;
+                int top = 0;
+                for (int f = 1; f < 6; f++) {
+                    if (dist[f] < dist[best]) {
+                        best = f;
+                    }
+                    if (upness[f] > upness[top]) {
+                        top = f;
+                    }
+                }
+                if (upness[top] > 0.7 && dist[top] <= dist[best] + UP_BIAS) {
+                    best = top;
+                }
+                switch (best) {
+                    case 0 -> local.x = box.minX - CLEARANCE;
+                    case 1 -> local.x = box.maxX + CLEARANCE;
+                    case 2 -> local.y = box.minY - CLEARANCE;
+                    case 3 -> local.y = box.maxY + CLEARANCE;
+                    case 4 -> local.z = box.minZ - CLEARANCE;
+                    default -> local.z = box.maxZ + CLEARANCE;
+                }
+                pushed = true;
+            }
+            if (pushed) {
+                pose.transformPosition(local, p);
+                moved = true;
+            }
+        }
+        return moved;
     }
 }

@@ -30,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.phys.AABB;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
@@ -87,6 +88,8 @@ public final class NozzleCables {
     private static final Map<UUID, Pending> PENDING = new HashMap<>();
     private static final Map<UUID, Integer> TEAR_COUNTERS = new HashMap<>();
     private static final Map<UUID, List<Vector3d>> LAST_SENT = new HashMap<>();
+    // the point list the last packet was made from, or last found close enough to it
+    private static final Map<UUID, List<Vector3d>> LAST_SOURCE = new HashMap<>();
     private static final Map<UUID, Float> LAST_HEAT = new HashMap<>();
 
     private NozzleCables() {
@@ -119,13 +122,21 @@ public final class NozzleCables {
     }
 
     // where the wire leaves a plug: straight out of its top, the plug's underside is what goes into a socket
-    static Vector3d outlet(ServerLevel level, UUID subId, Vector3d anchor, Vector3d toward) {
+    private static boolean docked(ServerLevel level, net.minecraft.core.BlockPos pos) {
+        return pos != null && level.getBlockEntity(pos) instanceof com.createelectroadditions.nozzle.HoseNozzleBlockEntity nozzle
+                && nozzle.isDocked();
+    }
+
+    // a plug in a socket keeps its stiff stretch, but it follows the plug's lean and curls further down the same way,
+    // so the wire leaves the socket in a bend instead of sticking straight out or off to the side. no lift there, the
+    // socket holds the plug off the ground anyway
+    static Vector3d outlet(ServerLevel level, UUID subId, Vector3d anchor, Vector3d toward, boolean docked) {
         ServerSubLevel sub = subLevel(level, subId);
         if (sub == null) {
             return new Vector3d(anchor);
         }
         Vector3d dir = sub.logicalPose().orientation().transform(new Vector3d(0.0, 1.0, 0.0));
-        if (dir.y < OUTLET_MIN_RISE) {
+        if (!docked && dir.y < OUTLET_MIN_RISE) {
             // a plug lying on its side or its back would send its outlet into the ground: the wire bends out of it
             // sideways instead, the way the plug leans, or toward the other end if it lies flat on its back
             Vector3d flat = new Vector3d(dir.x, 0.0, dir.z);
@@ -138,7 +149,14 @@ public final class NozzleCables {
             flat.normalize();
             dir.set(flat.x, OUTLET_MIN_RISE, flat.z).normalize();
         }
-        Vector3d tip = dir.mul(OUTLET_LENGTH).add(anchor);
+        Vector3d tip;
+        if (docked) {
+            Vector3d bent = new Vector3d(dir).add(0.0, -DOCKED_OUTLET_CURL, 0.0);
+            bent = bent.lengthSquared() < 1.0e-9 ? new Vector3d(dir) : bent.normalize();
+            tip = new Vector3d(dir).mul(DOCKED_OUTLET_LENGTH).add(anchor).add(bent.mul(DOCKED_OUTLET_LENGTH));
+        } else {
+            tip = dir.mul(OUTLET_LENGTH).add(anchor);
+        }
         CableUnstick.pushOut(level, tip);
         return tip;
     }
@@ -268,6 +286,7 @@ public final class NozzleCables {
         }
         TEAR_COUNTERS.remove(cable.id);
         LAST_SENT.remove(cable.id);
+        LAST_SOURCE.remove(cable.id);
         LAST_HEAT.remove(cable.id);
         CableElectrics.disconnect(level, cable);
         PacketDistributor.sendToPlayersInDimension(level, CablePointsPacket.removal(cable.id));
@@ -329,7 +348,29 @@ public final class NozzleCables {
         for (ServerLevel level : server.getAllLevels()) {
             com.createelectroadditions.dock.DeviceDock.tick(level);
             com.createelectroadditions.compat.powergrid.PowerGridCompat.tick(level);
+            long start = System.nanoTime();
             tickLevel(level);
+            perf(level, System.nanoTime() - start);
+        }
+    }
+
+    // temporary: how long the wires take each tick, logged now and then
+    private static long perfNanos;
+    private static long perfMax;
+    private static int perfTicks;
+
+    private static void perf(ServerLevel level, long nanos) {
+        if (NozzleCableSavedData.get(level).all().isEmpty()) {
+            return;
+        }
+        perfNanos += nanos;
+        perfMax = Math.max(perfMax, nanos);
+        if (++perfTicks >= 200) {
+            LOGGER.info("[cable perf] {} wires: {} us a tick on average, {} us at most", NozzleCableSavedData.get(level).all().size(),
+                    perfNanos / perfTicks / 1000, perfMax / 1000);
+            perfNanos = 0;
+            perfMax = 0;
+            perfTicks = 0;
         }
     }
 
@@ -345,6 +386,8 @@ public final class NozzleCables {
             CableElectrics.updateContacts(level);
         }
         for (NozzleCable cable : List.copyOf(data.all())) {
+            // the sable bodies around a wire are looked up for that wire only, see CableUnstick.near
+            CableUnstick.near(level, null, null, null);
             Vector3d a = anchorWorld(level, cable.subA, cable.posA);
             Vector3d b = anchorWorld(level, cable.subB, cable.posB);
             NozzleCableRope rope = ropes.get(cable.id);
@@ -383,7 +426,8 @@ public final class NozzleCables {
             Hold hold = holds(level).get(cable.id);
             if (hold != null) {
                 drags(level).remove(cable.id);
-                tickHold(level, data, cable, hold, a, b, outlet(level, cable.subA, a, b), outlet(level, cable.subB, b, a), shockTick);
+                CableUnstick.near(level, around(hold.current, a, b), cable.subA, cable.subB);
+                tickHold(level, data, cable, hold, a, b, outlet(level, cable.subA, a, b, docked(level, cable.posA)), outlet(level, cable.subB, b, a, docked(level, cable.posB)), shockTick);
                 continue;
             }
             // the wire is a spline that trails behind its plugs, sags and rests where it was laid. no physics, so
@@ -406,9 +450,9 @@ public final class NozzleCables {
                 drag = new CableDrag(start, cable.length);
                 drags(level).put(cable.id, drag);
             }
-            tickDrag(level, data, cable, drag, a, b, outlet(level, cable.subA, a, b), outlet(level, cable.subB, b, a), movedA, movedB,
-                    shockTick);
+            tickDrag(level, data, cable, drag, a, b, movedA, movedB, shockTick);
         }
+        CableUnstick.near(level, null, null, null);
         // ropes of cables that no longer exist
         ropes.keySet().removeIf(id -> {
             for (NozzleCable cable : data.all()) {
@@ -489,6 +533,23 @@ public final class NozzleCables {
     private static final int SETTLE_TICKS = 10;
     private static final int SUPPORT_CHECK_TICKS = 20;
     private static final int FORCE_SLEEP_TICKS = 200;
+    private static final int BODY_CHECK_TICKS = 5;
+    // how far around a wire sable bodies are looked for
+    private static final double BODY_REACH = 1.5;
+
+    private static AABB around(List<Vector3d> points, Vector3d a, Vector3d b) {
+        double minX = Math.min(a.x, b.x), minY = Math.min(a.y, b.y), minZ = Math.min(a.z, b.z);
+        double maxX = Math.max(a.x, b.x), maxY = Math.max(a.y, b.y), maxZ = Math.max(a.z, b.z);
+        for (Vector3d p : points) {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            minZ = Math.min(minZ, p.z);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+            maxZ = Math.max(maxZ, p.z);
+        }
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ).inflate(BODY_REACH);
+    }
     public static final float MIN_HOLD_RANGE = 1.0f;
     public static final float MAX_HOLD_RANGE = 6.0f;
     // share of the way to the aim the hand moves each tick, and at most this far
@@ -499,6 +560,9 @@ public final class NozzleCables {
     // the wire runs this far straight out of a plug before it bends
     private static final double OUTLET_LENGTH = 0.6;
     private static final double OUTLET_MIN_RISE = 0.35;
+    // straight out of the plug, then as far again bent down by this much
+    private static final double DOCKED_OUTLET_LENGTH = 0.2;
+    private static final double DOCKED_OUTLET_CURL = 0.7;
     // how far along the wire the hand's pull fades out
     private static final double HAND_REACH = 3.0;
     private static final int HOLD_ROPE_PASSES = 24;
@@ -770,7 +834,7 @@ public final class NozzleCables {
     }
 
     private static void tickDrag(ServerLevel level, NozzleCableSavedData data, NozzleCable cable, CableDrag drag,
-                                 Vector3d a, Vector3d b, Vector3d tipA, Vector3d tipB, boolean movedA, boolean movedB,
+                                 Vector3d a, Vector3d b, boolean movedA, boolean movedB,
                                  boolean shockTick) {
         double distance = a.distance(b);
         if (tears(cable, distance)) {
@@ -783,6 +847,15 @@ public final class NozzleCables {
         }
         // a wire at rest sleeps, so it lies perfectly still until a plug moves again. now and then it checks whether
         // what it lies on moved away, a ship sailing off say, and wakes up to fall
+        // a ship or other sable body moving near a sleeping wire wakes it, so it is pushed aside or rides along
+        if (drag.quiet >= SETTLE_TICKS && Math.floorMod(level.getGameTime() + cable.id.hashCode(), (long) BODY_CHECK_TICKS) == 0) {
+            CableUnstick.near(level, around(drag.current, a, b), cable.subA, cable.subB);
+            if (CableUnstick.anyBodyMoving()) {
+                drag.quiet = 0;
+                drag.idle = 0;
+                LOGGER.info("[cable debug] {} wakes up: a sable body moved near it", cable.id);
+            }
+        }
         if (drag.quiet >= SETTLE_TICKS && Math.floorMod(level.getGameTime() + cable.id.hashCode(), (long) SUPPORT_CHECK_TICKS) == 0
                 && drag.supportChanged(level)) {
             drag.quiet = 0;
@@ -793,6 +866,11 @@ public final class NozzleCables {
             LOGGER.info("[cable debug] {} wakes up: plug moved A={} B={}", cable.id, movedA, movedB);
         }
         if (movedA || movedB || drag.quiet < SETTLE_TICKS) {
+            CableUnstick.near(level, around(drag.current, a, b), cable.subA, cable.subB);
+            // a body moving around the wire keeps it from being put to sleep, it may still have to ride along or get out of the way
+            if (CableUnstick.anyBodyMoving()) {
+                drag.idle = 0;
+            }
             // now and then while a plug moves: how long the way between the plugs is when pulled tight around
             // whatever is in between, measured over the few control points
             if ((movedA || movedB) && (Double.isNaN(drag.span)
@@ -800,6 +878,9 @@ public final class NozzleCables {
                 drag.span = Math.max(distance, CableRouting.tautLength(level, a, drag.controls, b));
             }
             double target = Double.isNaN(drag.span) ? -1.0 : targetLength(drag.span);
+            // where the wire leaves the plugs, only worked out while the wire is awake
+            Vector3d tipA = outlet(level, cable.subA, a, b, docked(level, cable.posA));
+            Vector3d tipB = outlet(level, cable.subB, b, a, docked(level, cable.posB));
             double moved = drag.tick(level, tipA, tipB, a, b, maxLength(), movedA, movedB, target);
             drag.quiet = !movedA && !movedB && moved < SETTLED_MOVE ? drag.quiet + 1 : 0;
             // left alone long enough, the wire goes to sleep whatever it is doing
@@ -855,36 +936,56 @@ public final class NozzleCables {
     // the client then moves the wire on exactly the same clock as the nozzles and nothing jitters against them
     public static SubLevelTrackingPlugin trackingPlugin(ServerLevel level) {
         return new SubLevelTrackingPlugin() {
+            // sable asks who needs data and then has it sent in the same tick: the wires due are worked out once
+            private long checked = Long.MIN_VALUE;
+            private List<NozzleCable> due = List.of();
+
+            private List<NozzleCable> due() {
+                long now = level.getGameTime();
+                if (now != checked) {
+                    checked = now;
+                    boolean force = now % RESYNC_TICKS == 0;
+                    List<NozzleCable> list = new ArrayList<>();
+                    for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
+                        List<Vector3d> points = wirePoints(level, cable, null);
+                        if (!points.isEmpty() && (force || needsSync(cable, points))) {
+                            list.add(cable);
+                        }
+                    }
+                    due = list;
+                }
+                return due;
+            }
+
             @Override
             public Iterable<UUID> neededPlayers() {
-                boolean force = level.getGameTime() % RESYNC_TICKS == 0;
-                boolean any = false;
-                for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
-                    List<Vector3d> points = wirePoints(level, cable, null);
-                    if (!points.isEmpty()) {
-                        any |= force || needsSync(cable, points);
-                    }
-                }
-                return any ? level.players().stream().map(p -> p.getUUID()).toList() : List.of();
+                return due().isEmpty() ? List.of() : level.players().stream().map(p -> p.getUUID()).toList();
             }
 
             @Override
             public void sendTrackingData(int interpolationTick) {
-                boolean force = level.getGameTime() % RESYNC_TICKS == 0;
-                for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
+                for (NozzleCable cable : due()) {
                     List<Vector3d> points = wirePoints(level, cable, null);
-                    if (!points.isEmpty() && (force || needsSync(cable, points))) {
+                    if (!points.isEmpty()) {
                         send(level, cable, points, interpolationTick);
                     }
                 }
+                // sent, nothing more is due this tick
+                due = List.of();
             }
         };
     }
 
     private static boolean needsSync(NozzleCable cable, List<Vector3d> points) {
+        if (Math.abs(cable.heat - LAST_HEAT.getOrDefault(cable.id, 0f)) > 0.02f) {
+            return true;
+        }
+        // the wire's point lists are replaced, never changed in place: the very list sent last time is unchanged
+        if (LAST_SOURCE.get(cable.id) == points) {
+            return false;
+        }
         List<Vector3d> last = LAST_SENT.get(cable.id);
-        if (last == null || last.size() != points.size()
-                || Math.abs(cable.heat - LAST_HEAT.getOrDefault(cable.id, 0f)) > 0.02f) {
+        if (last == null || last.size() != points.size()) {
             return true;
         }
         for (int i = 0; i < points.size(); i++) {
@@ -892,6 +993,8 @@ public final class NozzleCables {
                 return true;
             }
         }
+        // close enough to what was sent, so later ticks can skip the comparison while the wire keeps this list
+        LAST_SOURCE.put(cable.id, points);
         return false;
     }
 
@@ -901,6 +1004,7 @@ public final class NozzleCables {
             copy.add(new Vector3d(p));
         }
         LAST_SENT.put(cable.id, copy);
+        LAST_SOURCE.put(cable.id, points);
         LAST_HEAT.put(cable.id, cable.heat);
         PacketDistributor.sendToPlayersInDimension(level, new CablePointsPacket(cable.id, interpolationTick,
                 cable.subA, cable.posA, cable.subB, cable.posB, cable.heat, copy));

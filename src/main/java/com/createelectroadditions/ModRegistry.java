@@ -5,6 +5,8 @@ import com.createelectroadditions.nozzle.HoseNozzleBlockEntity;
 import com.createelectroadditions.socket.NozzleSocketBlock;
 import com.createelectroadditions.socket.NozzleSocketBlockEntity;
 import com.createelectroadditions.socket.SocketConnectorDevice;
+import com.createelectroadditions.socket.SocketKind;
+import com.createelectroadditions.compat.ccaddon.DataCables;
 import com.createelectroadditions.nozzle.NozzleDevice;
 import com.george_vi.electroenergetics.CEEWireTypes;
 import com.george_vi.electroenergetics.CEERegistries;
@@ -67,10 +69,31 @@ public final class ModRegistry {
             BLOCKS.register("industrial_nozzle_socket", () -> new NozzleSocketBlock(metallic()));
     public static final DeferredHolder<Item, BlockItem> NOZZLE_SOCKET_ITEM =
             ITEMS.registerSimpleBlockItem(NOZZLE_SOCKET);
+    public static final DeferredHolder<Block, NozzleSocketBlock> NOZZLE_SOCKET_THREE_PHASE =
+            BLOCKS.register("industrial_nozzle_socket_three_phase", () -> new NozzleSocketBlock(metallic(), SocketKind.THREE_PHASE));
+    public static final DeferredHolder<Item, BlockItem> NOZZLE_SOCKET_THREE_PHASE_ITEM =
+            ITEMS.registerSimpleBlockItem(NOZZLE_SOCKET_THREE_PHASE);
+    // the same two with a data pin, only with the computercraft addon, whose data cables they pass through the plug,
+    // see DataCables
+    public static final DeferredHolder<Block, NozzleSocketBlock> NOZZLE_SOCKET_DATA = DataCables.LOADED
+            ? BLOCKS.register("industrial_nozzle_socket_data", () -> new NozzleSocketBlock(metallic(), SocketKind.DC_DATA)) : null;
+    public static final DeferredHolder<Item, BlockItem> NOZZLE_SOCKET_DATA_ITEM =
+            NOZZLE_SOCKET_DATA == null ? null : ITEMS.registerSimpleBlockItem(NOZZLE_SOCKET_DATA);
+    public static final DeferredHolder<Block, NozzleSocketBlock> NOZZLE_SOCKET_THREE_PHASE_DATA = DataCables.LOADED
+            ? BLOCKS.register("industrial_nozzle_socket_three_phase_data", () -> new NozzleSocketBlock(metallic(), SocketKind.THREE_PHASE_DATA)) : null;
+    public static final DeferredHolder<Item, BlockItem> NOZZLE_SOCKET_THREE_PHASE_DATA_ITEM =
+            NOZZLE_SOCKET_THREE_PHASE_DATA == null ? null : ITEMS.registerSimpleBlockItem(NOZZLE_SOCKET_THREE_PHASE_DATA);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NozzleSocketBlockEntity>> NOZZLE_SOCKET_BE =
             BLOCK_ENTITIES.register("nozzle_socket", () -> BlockEntityType.Builder.of(
                     (pos, state) -> new NozzleSocketBlockEntity(ModRegistry.NOZZLE_SOCKET_BE.get(), pos, state),
-                    NOZZLE_SOCKET.get()).build(null));
+                    socketBlocks()).build(null));
+
+    private static Block[] socketBlocks() {
+        return NOZZLE_SOCKET_DATA == null
+                ? new Block[] {NOZZLE_SOCKET.get(), NOZZLE_SOCKET_THREE_PHASE.get()}
+                : new Block[] {NOZZLE_SOCKET.get(), NOZZLE_SOCKET_THREE_PHASE.get(), NOZZLE_SOCKET_DATA.get(),
+                        NOZZLE_SOCKET_THREE_PHASE_DATA.get()};
+    }
 
     // electro energetics device behind the socket's two copper wire nodes
     public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<SocketConnectorDevice>> SOCKET_CONNECTOR_DEVICE =
@@ -105,6 +128,19 @@ public final class ModRegistry {
                     .invulnerable()
                     .build());
 
+    // the same contact on a data socket, the computercraft addon's data walk goes on through it, see DataCables
+    public static final DeferredHolder<WireType, WireType> NOZZLE_DATA_CONTACT_WIRE = WIRE_TYPES.register("nozzle_data_contact",
+            () -> new WireType.Builder(INVISIBLE_WIRE)
+                    .resistance(() -> 0.001)
+                    .droppedItem(() -> Items.AIR)
+                    .spoolItem(() -> Items.AIR)
+                    .insulationResistance(660_000)
+                    .maxInsulationVoltage(() -> Double.MAX_VALUE)
+                    .maxTemperature(() -> 1.0e9)
+                    .maxLength(() -> 8)
+                    .invulnerable()
+                    .build());
+
     // the two conductor ends inside a hose nozzle
     public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<NozzleDevice>> NOZZLE_DEVICE =
             DEVICES.register("hose_nozzle", () -> new SimulatedDeviceType<>(
@@ -117,6 +153,11 @@ public final class ModRegistry {
                     .icon(() -> HOSE_NOZZLE_ITEM.get().getDefaultInstance())
                     .displayItems((params, output) -> {
                         output.accept(NOZZLE_SOCKET_ITEM.get());
+                        output.accept(NOZZLE_SOCKET_THREE_PHASE_ITEM.get());
+                        if (NOZZLE_SOCKET_DATA_ITEM != null) {
+                            output.accept(NOZZLE_SOCKET_DATA_ITEM.get());
+                            output.accept(NOZZLE_SOCKET_THREE_PHASE_DATA_ITEM.get());
+                        }
                         output.accept(HOSE_NOZZLE_ITEM.get());
                     })
                     .build());

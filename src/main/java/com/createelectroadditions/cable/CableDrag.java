@@ -126,6 +126,10 @@ final class CableDrag {
     // a and b are where the wire leaves the plugs, plugA and plugB the plug centres
     double tick(Level level, Vector3d a, Vector3d b, Vector3d plugA, Vector3d plugB, double maxLength, boolean movedA,
                 boolean movedB, double wanted) {
+        // wire lying on a ship or another sable body goes along with it first, before anything else looks at it
+        for (int i = 1; i < controls.size() - 1; i++) {
+            CableUnstick.carry(level, controls.get(i), previous.get(i));
+        }
         List<Vector3d> before = new ArrayList<>(controls.size());
         for (Vector3d c : controls) {
             before.add(new Vector3d(c));

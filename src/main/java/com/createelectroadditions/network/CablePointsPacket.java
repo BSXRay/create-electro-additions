@@ -17,6 +17,9 @@ import java.util.UUID;
 public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, BlockPos posA, UUID subB, BlockPos posB,
                                 float heat, List<Vector3d> points) implements CustomPacketPayload {
 
+    // the most points a wire is sent with, writing and reading agree on it
+    public static final int MAX_POINTS = 256;
+
     public static final Type<CablePointsPacket> TYPE = new Type<>(CreateElectroAdditions.id("cable_points"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, CablePointsPacket> STREAM_CODEC = StreamCodec.of(
@@ -28,8 +31,13 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 buf.writeUUID(p.subB());
                 buf.writeBlockPos(p.posB());
                 buf.writeFloat(p.heat());
-                buf.writeVarInt(p.points().size());
-                for (Vector3d v : p.points()) {
+                // a wire with more points than the client takes is thinned out evenly, both ends kept
+                List<Vector3d> all = p.points();
+                int count = Math.min(all.size(), MAX_POINTS);
+                buf.writeVarInt(count);
+                for (int i = 0; i < count; i++) {
+                    Vector3d v = count == all.size() ? all.get(i)
+                            : all.get((int) Math.round(i * (all.size() - 1) / (double) Math.max(1, count - 1)));
                     buf.writeDouble(v.x);
                     buf.writeDouble(v.y);
                     buf.writeDouble(v.z);
@@ -43,7 +51,10 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 UUID subB = buf.readUUID();
                 BlockPos posB = buf.readBlockPos();
                 float heat = buf.readFloat();
-                int n = Math.min(buf.readVarInt(), 256);
+                int n = buf.readVarInt();
+                if (n < 0 || n > MAX_POINTS) {
+                    throw new io.netty.handler.codec.DecoderException("cable with " + n + " points");
+                }
                 List<Vector3d> points = new ArrayList<>(n);
                 for (int i = 0; i < n; i++) {
                     points.add(new Vector3d(buf.readDouble(), buf.readDouble(), buf.readDouble()));

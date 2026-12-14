@@ -12,8 +12,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
-// a nozzle has no circuit of its own, it only passes its two conductors through.
-// after each solve it notes the voltage to ground of both, the wire's shock check reads them.
+// a nozzle has no circuit of its own, it only passes its four conductors through.
+// after each solve it notes the highest voltage to ground of them, the wire's shock check reads them.
 public class NozzleDevice extends SimpleElectricalDevice {
 
     public NozzleDevice(Level level, BlockPos pos, DevicesSavedData deviceSD, SimulatedDeviceType<?> type) {
@@ -37,9 +37,15 @@ public class NozzleDevice extends SimpleElectricalDevice {
         if (PowerGridCompat.LOADED) {
             PowerGridCompat.ceeSolved(level, pos, signedVoltage(results));
         }
-        double v0 = Math.abs(results.getVoltageAt(pos, 0));
-        double v1 = Math.abs(results.getVoltageAt(pos, 1));
-        CableElectrics.recordVoltage(level, pos, Math.max(v0, v1));
+        double highest = 0.0;
+        for (int i = 0; i < 4; i++) {
+            try {
+                highest = Math.max(highest, Math.abs(results.getVoltageAt(pos, i)));
+            } catch (RuntimeException e) {
+                // a conductor that is in no circuit this solve
+            }
+        }
+        CableElectrics.recordVoltage(level, pos, highest);
         if (level instanceof ServerLevel serverLevel) {
             CableElectrics.recordCurrent(serverLevel, pos, results);
         }

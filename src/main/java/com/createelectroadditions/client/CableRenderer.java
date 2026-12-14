@@ -17,6 +17,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
@@ -24,6 +26,8 @@ import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.UUID;
 
 // draws each nozzle wire as a square tube with electro energetics' heavily insulated wire texture,
@@ -81,8 +85,10 @@ public final class CableRenderer {
         PoseStack.Pose pose = event.getPoseStack().last();
 
         List<List<Vector3d>> paths = new ArrayList<>();
+        List<int[]> lights = new ArrayList<>();
         List<Float> glows = new ArrayList<>();
         List<Vector3d> highlighted = null;
+        Frustum frustum = event.getFrustum();
         for (ClientCables.Cable cable : ClientCables.all()) {
             List<Vector3d> points = renderPoints(cable, partial);
             if (points.size() < 2) {
@@ -97,16 +103,32 @@ public final class CableRenderer {
             if (b != null) {
                 points.set(points.size() - 1, b);
             }
-            paths.add(soften(smooth(despike(points))));
+            // a wire out of view isn't smoothed or drawn at all
+            if (frustum != null && !frustum.isVisible(bounds(points))) {
+                continue;
+            }
+            // a wire lying still comes out the same every frame: its smoothed curve and the light along it are kept
+            Shape shape = SHAPES.computeIfAbsent(cable, c -> new Shape());
+            if (!shape.matches(points)) {
+                shape.store(points);
+                shape.path = soften(smooth(despike(points)));
+                shape.lights = null;
+            }
+            if (shape.lights == null || ++shape.lightAge > LIGHT_REFRESH_FRAMES) {
+                shape.lights = segmentLights(level, shape.path);
+                shape.lightAge = 0;
+            }
+            paths.add(shape.path);
+            lights.add(shape.lights);
             if (cable == CableClampTargeting.targeted()) {
-                highlighted = paths.get(paths.size() - 1);
+                highlighted = shape.path;
             }
             glows.add(Mth.clamp((cable.heat - GLOW_START) / (1f - GLOW_START), 0f, 1f));
         }
 
         VertexConsumer consumer = buffers.getBuffer(solid);
-        for (List<Vector3d> path : paths) {
-            drawTube(consumer, pose, level, path, sprite, camera, INSULATION);
+        for (int i = 0; i < paths.size(); i++) {
+            drawTube(consumer, pose, paths.get(i), lights.get(i), sprite, camera, INSULATION);
         }
         buffers.endBatch(solid);
 
@@ -121,15 +143,78 @@ public final class CableRenderer {
             // dull red first, toward bright orange right before it burns through
             Style style = new Style(GLOW_HALF, COPPER_UV, 255, (int) (60 + 110 * glow), (int) (20 + 30 * glow),
                     (int) (40 + 200 * glow), true);
-            drawTube(consumer, pose, level, paths.get(i), sprite, camera, style);
+            drawTube(consumer, pose, paths.get(i), null, sprite, camera, style);
         }
         if (highlighted != null) {
             anyGlow = true;
-            drawTube(consumer, pose, level, highlighted, sprite, camera, CLAMP_HIGHLIGHT);
+            drawTube(consumer, pose, highlighted, null, sprite, camera, CLAMP_HIGHLIGHT);
         }
         if (anyGlow) {
             buffers.endBatch(glowing);
         }
+    }
+
+    // the smoothed curve of one wire and the light along it, kept while the wire's points don't change
+    private static final class Shape {
+        double[] input = new double[0];
+        List<Vector3d> path;
+        int[] lights;
+        int lightAge;
+
+        boolean matches(List<Vector3d> points) {
+            if (path == null || input.length != points.size() * 3) {
+                return false;
+            }
+            for (int i = 0; i < points.size(); i++) {
+                Vector3d p = points.get(i);
+                if (input[i * 3] != p.x || input[i * 3 + 1] != p.y || input[i * 3 + 2] != p.z) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void store(List<Vector3d> points) {
+            input = new double[points.size() * 3];
+            for (int i = 0; i < points.size(); i++) {
+                Vector3d p = points.get(i);
+                input[i * 3] = p.x;
+                input[i * 3 + 1] = p.y;
+                input[i * 3 + 2] = p.z;
+            }
+        }
+    }
+
+    private static final Map<ClientCables.Cable, Shape> SHAPES = new WeakHashMap<>();
+    // light changes slowly, so a still wire looks it up again only every few frames
+    private static final int LIGHT_REFRESH_FRAMES = 20;
+
+    private static AABB bounds(List<Vector3d> points) {
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        for (Vector3d p : points) {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            minZ = Math.min(minZ, p.z);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+            maxZ = Math.max(maxZ, p.z);
+        }
+        // the smoothed curve may swing a little past its points
+        return new AABB(minX, minY, minZ, maxX, maxY, maxZ).inflate(0.5);
+    }
+
+    // the light in the middle of each stretch of the curve
+    private static int[] segmentLights(ClientLevel level, List<Vector3d> path) {
+        int[] out = new int[Math.max(0, path.size() - 1)];
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < out.length; i++) {
+            Vector3d p = path.get(i);
+            Vector3d q = path.get(i + 1);
+            at.set(Mth.floor((p.x + q.x) * 0.5), Mth.floor((p.y + q.y) * 0.5), Mth.floor((p.z + q.z) * 0.5));
+            out[i] = LevelRenderer.getLightColor(level, at);
+        }
+        return out;
     }
 
     private static List<Vector3d> renderPoints(ClientCables.Cable cable, float partial) {
@@ -275,8 +360,8 @@ public final class CableRenderer {
         return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
     }
 
-    private static void drawTube(VertexConsumer consumer, PoseStack.Pose pose, ClientLevel level,
-                                 List<Vector3d> path, TextureAtlasSprite sprite, Vec3 camera, Style style) {
+    private static void drawTube(VertexConsumer consumer, PoseStack.Pose pose, List<Vector3d> path,
+                                 @Nullable int[] lights, TextureAtlasSprite sprite, Vec3 camera, Style style) {
         int n = path.size();
         Vector3d[][] rings = new Vector3d[n][];
         Vector3d side = null;
@@ -305,13 +390,7 @@ public final class CableRenderer {
         float v1 = sprite.getV(uv[3] / 16f);
         float uSpan = (uv[2] - uv[0]) / 16f;
         for (int i = 0; i < n - 1; i++) {
-            int light;
-            if (style.fullBright()) {
-                light = LightTexture.FULL_BRIGHT;
-            } else {
-                Vector3d mid = new Vector3d(path.get(i)).add(path.get(i + 1)).mul(0.5);
-                light = LevelRenderer.getLightColor(level, BlockPos.containing(mid.x, mid.y, mid.z));
-            }
+            int light = style.fullBright() || lights == null || i >= lights.length ? LightTexture.FULL_BRIGHT : lights[i];
             // the strip is 8 pixels long for half a block of wire
             float length = (float) path.get(i).distance(path.get(i + 1));
             float u1 = sprite.getU(uv[0] / 16f + Math.min(uSpan, length));

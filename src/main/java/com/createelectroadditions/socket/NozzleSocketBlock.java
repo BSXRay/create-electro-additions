@@ -63,16 +63,24 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     private static final VoxelShape[] SHAPES = new VoxelShape[6];
 
     static {
-        SHAPES[Direction.DOWN.get3DDataValue()] = Shapes.box(0.125, 0.0, 0.125, 0.875, 0.25, 0.875);
-        SHAPES[Direction.UP.get3DDataValue()] = Shapes.box(0.125, 0.75, 0.125, 0.875, 1.0, 0.875);
-        SHAPES[Direction.NORTH.get3DDataValue()] = Shapes.box(0.125, 0.125, 0.0, 0.875, 0.875, 0.25);
-        SHAPES[Direction.SOUTH.get3DDataValue()] = Shapes.box(0.125, 0.125, 0.75, 0.875, 0.875, 1.0);
-        SHAPES[Direction.WEST.get3DDataValue()] = Shapes.box(0.0, 0.125, 0.125, 0.25, 0.875, 0.875);
-        SHAPES[Direction.EAST.get3DDataValue()] = Shapes.box(0.75, 0.125, 0.125, 1.0, 0.875, 0.875);
+        SHAPES[Direction.DOWN.get3DDataValue()] = Shapes.box(0.15625, 0.0, 0.15625, 0.84375, 0.5, 0.84375);
+        SHAPES[Direction.UP.get3DDataValue()] = Shapes.box(0.15625, 0.5, 0.15625, 0.84375, 1.0, 0.84375);
+        SHAPES[Direction.NORTH.get3DDataValue()] = Shapes.box(0.15625, 0.15625, 0.0, 0.84375, 0.84375, 0.5);
+        SHAPES[Direction.SOUTH.get3DDataValue()] = Shapes.box(0.15625, 0.15625, 0.5, 0.84375, 0.84375, 1.0);
+        SHAPES[Direction.WEST.get3DDataValue()] = Shapes.box(0.0, 0.15625, 0.15625, 0.5, 0.84375, 0.84375);
+        SHAPES[Direction.EAST.get3DDataValue()] = Shapes.box(0.5, 0.15625, 0.15625, 1.0, 0.84375, 0.84375);
     }
 
+    // the pins on its connection bar, see SocketKind
+    private final SocketKind kind;
+
     public NozzleSocketBlock(BlockBehaviour.Properties properties) {
+        this(properties, SocketKind.DC);
+    }
+
+    public NozzleSocketBlock(BlockBehaviour.Properties properties, SocketKind kind) {
         super(properties);
+        this.kind = kind;
         registerDefaultState(stateDefinition.any()
                 .setValue(FACING, Direction.DOWN).setValue(OPEN, false).setValue(LID_HINGE, 0)
                 .setValue(WATERLOGGED, false).setValue(POWERED, false));
@@ -129,10 +137,45 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
         return face.getAxis().isVertical() ? context.getHorizontalDirection() : Direction.UP;
     }
 
+    // the collar leans this far, its mouth looking down and away from the hinge, about a line at this height
+    public static final float TILT_DEGREES = 22.5f;
+    public static final float TILT_PIVOT_Y = 2.0f;
+    // the lid hinge on the straight collar, in pixels
+    public static final float LID_PIVOT_Y = 4.0f;
+    public static final float LID_PIVOT_Z = 12.6f;
+    // the plug's middle on the straight collar's axis: half a block above the floor of the pit at 3
+    private static final double PLUG_MIDDLE_Y = 3.0 + 8.0;
+
+    // where the plug's middle sits, from the block's middle, in blocks
+    public static Vec3 mouth(Direction facing, int hinge) {
+        double[] v = {0.0, PLUG_MIDDLE_Y - TILT_PIVOT_Y, 0.0};
+        rotateX(v, -TILT_DEGREES);
+        v[1] += TILT_PIVOT_Y - 8.0;
+        for (int i = 0; i < 3; i++) {
+            v[i] /= 16.0;
+        }
+        place(v, facing, hinge);
+        return new Vec3(v[0], v[1], v[2]);
+    }
+
+    // the way the plug goes in, out of the mouth
+    public static Vec3 mouthAxis(Direction facing, int hinge) {
+        double[] v = {0.0, 1.0, 0.0};
+        rotateX(v, -TILT_DEGREES);
+        place(v, facing, hinge);
+        return new Vec3(v[0], v[1], v[2]);
+    }
+
     // the rotations mirror NozzleSocketRenderer, the lid hinge sits on the model's +z edge before they run
     public static Direction hingeSide(Direction facing, int hinge) {
-        double h = Math.toRadians(hinge * 90.0 + (facing == Direction.SOUTH ? 180.0 : 0.0));
-        double[] v = {Math.sin(h), 0.0, Math.cos(h)};
+        double[] v = {0.0, 0.0, 1.0};
+        place(v, facing, hinge);
+        return Direction.getNearest(v[0], v[1], v[2]);
+    }
+
+    // the socket model's own frame to the block's: turned for the hinge, then for the face it hangs on
+    private static void place(double[] v, Direction facing, int hinge) {
+        rotateY(v, hinge * 90.0 + (facing == Direction.SOUTH ? 180.0 : 0.0));
         switch (facing) {
             case UP -> rotateX(v, 180);
             case NORTH -> rotateX(v, 90);
@@ -147,7 +190,6 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
             }
             default -> { }
         }
-        return Direction.getNearest(v[0], v[1], v[2]);
     }
 
     public static int hingeFor(Direction facing, Direction side) {
@@ -202,9 +244,11 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-        // electro energetics items (wire spools and the like) work on the copper nodes, so the lid must not eat the click
-        if (AllItems.WRENCH.isIn(stack)
-                || BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals("electroenergetics")) {
+        // electro energetics items (wire spools and the like) and the computercraft addon's data cable spool work on the
+        // wire pins, so the lid must not eat the click
+        String namespace = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
+        if (AllItems.WRENCH.isIn(stack) || namespace.equals("electroenergetics")
+                || namespace.equals(com.createelectroadditions.compat.ccaddon.DataCables.MOD_ID)) {
             return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         }
         return super.useItemOn(stack, state, level, pos, player, hand, hit);
@@ -237,9 +281,26 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
 
     // --- electro energetics wire nodes on the copper contacts ---
 
-    // node centers in model pixels for the unrotated (facing down) socket: pixel 2 and 4 of the
-    // 5 pixel wide connector plate, halfway up the copper and in the middle of its 1 pixel thickness
-    private static final Vec3[] NODES = {new Vec3(7, 1.5, 1.5), new Vec3(9, 1.5, 1.5)};
+    public SocketKind kind() {
+        return kind;
+    }
+
+    public boolean isThreePhase() {
+        return kind.threePhase;
+    }
+
+    // has a data pin, the plug's fifth conductor carries the computercraft addon's data cables through
+    public boolean isData() {
+        return kind.data;
+    }
+
+    private Vec3[] nodes() {
+        return kind.nodes;
+    }
+
+    public int[] plugContacts() {
+        return kind.contacts.clone();
+    }
 
     @Override
     public SimulatedDeviceType<SocketConnectorDevice> getDevice() {
@@ -249,7 +310,7 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     @Override
     public Map<Integer, Vec3> getNodePositions(Level level, BlockPos pos, BlockState state) {
         Map<Integer, Vec3> nodes = new HashMap<>();
-        for (int id = 0; id < NODES.length; id++) {
+        for (int id = 0; id < nodes().length; id++) {
             nodes.put(id, nodePosition(state, id));
         }
         return nodes;
@@ -258,29 +319,27 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     @Override
     @Nullable
     public Vec3 getNodePosition(Level level, BlockPos pos, BlockState state, int id) {
-        return id >= 0 && id < NODES.length ? nodePosition(state, id) : null;
+        return id >= 0 && id < nodes().length ? nodePosition(state, id) : null;
+    }
+
+    @Override
+    public net.minecraft.network.chat.MutableComponent getNodeLabel(Level level, BlockPos pos, BlockState state, int id) {
+        String[] labels = kind.labels;
+        return id >= 0 && id < labels.length ? net.minecraft.network.chat.Component.literal(labels[id])
+                : ElectricalDeviceBlock.super.getNodeLabel(level, pos, state, id);
     }
 
     @Override
     public float getNodeSize(Level level, BlockPos pos, BlockState state, int id) {
-        // the two contacts sit 2 pixels apart, so their hitboxes must stay smaller than that
-        return 2 / 16f;
+        return kind.nodeSize();
     }
 
-    // same rotations NozzleSocketRenderer applies to the base model
-    private static Vec3 nodePosition(BlockState state, int id) {
-        Vector3f p = NODES[id].scale(1 / 16.0).subtract(0.5, 0.5, 0.5).toVector3f();
-        Quaternionf turn = new Quaternionf();
-        switch (state.getValue(FACING)) {
-            case UP -> turn.rotateX((float) Math.toRadians(180));
-            case NORTH -> turn.rotateX((float) Math.toRadians(90));
-            case SOUTH -> turn.rotateX((float) Math.toRadians(270));
-            case WEST -> turn.rotateY((float) Math.toRadians(90)).rotateX((float) Math.toRadians(90));
-            case EAST -> turn.rotateY((float) Math.toRadians(270)).rotateX((float) Math.toRadians(90));
-            default -> { }
-        }
-        turn.transform(p);
-        return new Vec3(p.x + 0.5, p.y + 0.5, p.z + 0.5);
+    // same rotations NozzleSocketRenderer applies to the base model, the hinge turn included
+    private Vec3 nodePosition(BlockState state, int id) {
+        Vec3 n = nodes()[id];
+        double[] v = {n.x / 16.0 - 0.5, n.y / 16.0 - 0.5, n.z / 16.0 - 0.5};
+        place(v, state.getValue(FACING), state.getValue(LID_HINGE));
+        return new Vec3(v[0] + 0.5, v[1] + 0.5, v[2] + 0.5);
     }
 
     // the next two mirror electro energetics' SimpleElectricalDeviceBlock, which this block cannot extend

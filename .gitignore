@@ -4,3 +4,6 @@ run/
 out/
 .idea/
 *.iml
+
+# third party jars for the dev client, not redistributed
+libs/*.jar

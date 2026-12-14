@@ -100,12 +100,11 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
         }
     }
 
-    private Direction dockFace() {
-        return getBlockState().getValue(NozzleSocketBlock.FACING).getOpposite();
-    }
-
+    // the plug goes in at the collar's mouth, which leans down and away from the lid hinge
     private Vec3 dockAnchorLocal() {
-        return HorizontalDockPoint.anchorLocal(this, dockFace(), dockSeatOffset());
+        BlockState state = getBlockState();
+        return Vec3.atCenterOf(worldPosition).add(NozzleSocketBlock.mouth(
+                state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE)));
     }
 
     @Override
@@ -115,7 +114,9 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
 
     @Override
     public Quaterniond getDockOrientation() {
-        return HorizontalDockPoint.orientation(dockFace());
+        BlockState state = getBlockState();
+        Vec3 out = NozzleSocketBlock.mouthAxis(state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE));
+        return new Quaterniond().rotationTo(0.0, 1.0, 0.0, out.x, out.y, out.z);
     }
 
     @Override
@@ -146,7 +147,8 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
 
     @Override
     public DockContacts contacts() {
-        return new DockContacts(worldPosition, new int[]{0, 1});
+        return new DockContacts(worldPosition, getBlockState().getBlock() instanceof NozzleSocketBlock socket
+                ? socket.plugContacts() : new int[]{0, 1});
     }
 
     @Override

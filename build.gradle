@@ -64,6 +64,11 @@ dependencies {
     compileOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:architectury-api:13.0.12+neoforge"
+    // optional: the DATA socket only exists with the computercraft addon, its jar goes into libs/ (see libs/README.md)
+    if (!fileTree(dir: "libs", include: "computercraft_cee_addon-*.jar").isEmpty()) {
+        runtimeOnly "maven.modrinth:cc-tweaked:2jhB1Ii4"
+        runtimeOnly fileTree(dir: "libs", include: "computercraft_cee_addon-*.jar")
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

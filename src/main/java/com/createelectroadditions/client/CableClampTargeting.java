@@ -42,7 +42,8 @@ public final class CableClampTargeting {
 
     public static boolean isNozzleWire(WireData data) {
         return data.wireType() == ModRegistry.NOZZLE_CABLE_WIRE.get()
-                || data.wireType() == ModRegistry.NOZZLE_CONTACT_WIRE.get();
+                || data.wireType() == ModRegistry.NOZZLE_CONTACT_WIRE.get()
+                || data.wireType() == ModRegistry.NOZZLE_DATA_CONTACT_WIRE.get();
     }
 
     @Nullable
