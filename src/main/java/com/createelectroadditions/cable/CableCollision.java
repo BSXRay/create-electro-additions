@@ -26,9 +26,16 @@ final class CableCollision {
     private final Level level;
     private final Long2ObjectOpenHashMap<AABB[]> boxes = new Long2ObjectOpenHashMap<>();
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+    // blocks the wire goes right through, the rope connectors it hangs on
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet ignored = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
 
     CableCollision(Level level) {
         this.level = level;
+    }
+
+    void ignore(BlockPos pos) {
+        ignored.add(pos.asLong());
+        boxes.remove(pos.asLong());
     }
 
     // the collision boxes of the block at x y z in world space, nothing when it isn't loaded
@@ -38,7 +45,7 @@ final class CableCollision {
         if (found == null) {
             cursor.set(x, y, z);
             found = NONE;
-            if (level.isLoaded(cursor)) {
+            if (!ignored.contains(key) && level.isLoaded(cursor)) {
                 VoxelShape shape = level.getBlockState(cursor).getCollisionShape(level, cursor);
                 if (!shape.isEmpty()) {
                     found = shape.toAabbs().stream().map(b -> b.move(x, y, z)).toArray(AABB[]::new);

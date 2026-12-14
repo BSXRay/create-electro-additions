@@ -546,6 +546,125 @@ public final class NozzleCables {
         return null;
     }
 
+    // simulated's rope connector, the wire can be hung on one
+    private static final ResourceLocation ROPE_CONNECTOR = ResourceLocation.fromNamespaceAndPath("simulated", "rope_connector");
+
+    public static boolean isRopeConnector(net.minecraft.world.level.block.state.BlockState state) {
+        return ROPE_CONNECTOR.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+    }
+
+    // where a wire hung on a rope connector sits: the middle of the block, carried along on a sub level
+    @Nullable
+    static Vector3d connectorWorld(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos) || !isRopeConnector(level.getBlockState(pos))) {
+            return null;
+        }
+        Vector3d at = new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+        SubLevel sub = dev.ryanhcode.sable.Sable.HELPER.getContaining(level, pos);
+        return sub != null ? sub.logicalPose().transformPosition(at, new Vector3d()) : at;
+    }
+
+    // hangs the wire held in hand on a rope connector: the held node stays there and the hand lets go
+    public static void mount(ServerPlayer player, UUID cableId, BlockPos pos) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        Hold hold = holds(level).get(cableId);
+        NozzleCable cable = cable(level, cableId);
+        CableDrag drag = drags(level).get(cableId);
+        if (hold == null || !hold.player.equals(player.getUUID()) || cable == null || drag == null
+                || drag.pin <= 0 || drag.pin >= drag.controls.size() - 1 || cable.mounts.contains(pos)) {
+            return;
+        }
+        Vector3d at = connectorWorld(level, pos);
+        double reach = player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE) + 2.0;
+        if (at == null || player.getEyePosition().distanceToSqr(at.x, at.y, at.z) > reach * reach) {
+            return;
+        }
+        int node = drag.pin;
+        releaseHold(level, cableId);
+        drag.hooks.add(new CableDrag.Hook(pos.immutable(), node, at));
+        cable.mounts.add(pos.immutable());
+        cable.laidLength = -1.0;
+        NozzleCableSavedData.get(level).setDirty();
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.LEASH_KNOT_PLACE, SoundSource.BLOCKS, 1.0f, 1.0f);
+    }
+
+    // keeps the hung nodes on their connectors: a connector that moved wakes the wire, one that is gone lets go.
+    // connectors the wire knows from its save, but the fresh wire doesn't hang on yet, take the node nearest them
+    private static boolean followMounts(ServerLevel level, NozzleCableSavedData data, NozzleCable cable, CableDrag drag) {
+        boolean moved = false;
+        for (int k = cable.mounts.size() - 1; k >= 0; k--) {
+            BlockPos pos = cable.mounts.get(k);
+            CableDrag.Hook hook = null;
+            for (CableDrag.Hook h : drag.hooks) {
+                if (h.pos.equals(pos)) {
+                    hook = h;
+                }
+            }
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            Vector3d at = connectorWorld(level, pos);
+            if (at == null) {
+                cable.mounts.remove(k);
+                if (hook != null) {
+                    drag.hooks.remove(hook);
+                }
+                data.setDirty();
+                moved = true;
+                continue;
+            }
+            if (hook == null) {
+                int best = -1;
+                for (int i = 1; i < drag.controls.size() - 1; i++) {
+                    if (!drag.fixed(i) && (best < 0 || drag.controls.get(i).distanceSquared(at) < drag.controls.get(best).distanceSquared(at))) {
+                        best = i;
+                    }
+                }
+                if (best < 0) {
+                    continue;
+                }
+                drag.hooks.add(new CableDrag.Hook(pos, best, at));
+                moved = true;
+            } else if (hook.at.distanceSquared(at) > 1.0e-8) {
+                hook.at.set(at);
+                moved = true;
+            }
+        }
+        return moved;
+    }
+
+    // the way the wire has to go: from plug to plug, over each connector it hangs on and through the hand, in order
+    private static double way(CableDrag drag, Vector3d a, Vector3d b, @Nullable Vector3d hand) {
+        List<int[]> order = new ArrayList<>();
+        for (int k = 0; k < drag.hooks.size(); k++) {
+            order.add(new int[] {drag.hooks.get(k).node, k});
+        }
+        if (hand != null) {
+            order.add(new int[] {drag.pin, -1});
+        }
+        order.sort((x, y) -> Integer.compare(x[0], y[0]));
+        double sum = 0.0;
+        Vector3d from = a;
+        for (int[] o : order) {
+            Vector3d to = o[1] < 0 ? hand : drag.hooks.get(o[1]).at;
+            sum += from.distance(to);
+            from = to;
+        }
+        return sum + from.distance(b);
+    }
+
+    // takes a hung node off its connector again, for the hand that grabs it
+    private static void unmount(ServerLevel level, NozzleCable cable, CableDrag drag, int node) {
+        CableDrag.Hook hook = drag.hookAt(node);
+        if (hook != null) {
+            drag.hooks.remove(hook);
+            cable.mounts.remove(hook.pos);
+            NozzleCableSavedData.get(level).setDirty();
+        }
+    }
+
     public static void grab(ServerPlayer player, UUID cableId, int index, float range) {
         if (!(player.level() instanceof ServerLevel level) || player.isSpectator()) {
             return;
@@ -581,6 +700,7 @@ public final class NozzleCables {
                 slot = i;
             }
         }
+        unmount(level, cable, drag, slot);
         drag.pin = slot;
         drag.pinAt.set(drag.controls.get(slot));
         drag.lastPinAt.set(drag.pinAt);
@@ -681,6 +801,11 @@ public final class NozzleCables {
             CableUnstick.near(level, around(drag.current, a, b), cable.subA, cable.subB);
         }
         boolean held = hold != null && moveHand(level, cable, hold, drag);
+        boolean hookMoved = followMounts(level, data, cable, drag);
+        if (hookMoved) {
+            drag.quiet = 0;
+            drag.idle = 0;
+        }
         // a plug moved well away from where the wire was laid by hand: the laid length no longer counts
         if (cable.laidLength > 0.0 && Math.abs(distance - cable.laidDistance) > LAID_TOLERANCE) {
             cable.laidLength = -1.0;
@@ -706,7 +831,7 @@ public final class NozzleCables {
                 drag.idle = 0;
             }
             // how much wire the way needs: the plugs, through the hand while it is held
-            double way = held ? a.distance(hold.hand) + hold.hand.distance(b) : distance;
+            double way = way(drag, a, b, held ? hold.hand : null);
             double target = targetLength(way);
             // a wire laid by hand keeps the length it was laid with while the plugs stay put
             if (!held && cable.laidLength > 0.0) {
@@ -723,7 +848,7 @@ public final class NozzleCables {
                 // out to its full length: the hand can't pull it any further
                 hold.hand.set(drag.controls.get(drag.pin));
             }
-            drag.quiet = !held && !movedA && !movedB && !drag.reeling && moved < SETTLED_MOVE ? drag.quiet + 1 : 0;
+            drag.quiet = !held && !hookMoved && !movedA && !movedB && !drag.reeling && moved < SETTLED_MOVE ? drag.quiet + 1 : 0;
             if (!held && drag.idle >= FORCE_SLEEP_TICKS && drag.quiet < SETTLE_TICKS) {
                 drag.quiet = SETTLE_TICKS;
             }

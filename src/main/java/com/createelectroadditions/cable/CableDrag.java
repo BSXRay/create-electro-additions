@@ -84,6 +84,21 @@ final class CableDrag {
     final Vector3d pinAt = new Vector3d();
     // where the hand was last tick
     final Vector3d lastPinAt = new Vector3d();
+    // rope connectors the wire runs through: like an eye, the wire always passes through it but slides freely.
+    // node is the node nearest to it, kept up to date
+    static final class Hook {
+        final net.minecraft.core.BlockPos pos;
+        int node;
+        final Vector3d at = new Vector3d();
+
+        Hook(net.minecraft.core.BlockPos pos, int node, Vector3d at) {
+            this.pos = pos;
+            this.node = node;
+            this.at.set(at);
+        }
+    }
+
+    final List<Hook> hooks = new ArrayList<>();
     // how much wire has come out of each plug in all,
     private double spoolA;
     // step number of the first point between the plugs in current, MIN_VALUE when the points carry none
@@ -138,9 +153,12 @@ final class CableDrag {
     double tick(Level level, Vector3d a, Vector3d b, Vector3d plugA, Vector3d plugB, double maxLength, boolean movedA,
                 boolean movedB, double wanted) {
         CableCollision world = new CableCollision(level);
+        for (Hook h : hooks) {
+            world.ignore(h.pos);
+        }
         // wire lying on a ship or another sable body goes along with it first
         for (int i = 1; i < controls.size() - 1; i++) {
-            if (i != pin) {
+            if (!fixed(i)) {
                 CableUnstick.carry(level, controls.get(i), previous.get(i));
             }
         }
@@ -235,6 +253,7 @@ final class CableDrag {
                     int i = forward ? k : n - 4 - k;
                     unfold(i, i + 3, BEND_WIDE * (rest.get(i) + rest.get(i + 1) + rest.get(i + 2)), n);
                 }
+                threadHooks(n);
             }
             // a little bending stiffness: each free node eases toward the middle of its neighbours, so the wire rounds
             // itself off into a smooth curve instead of kinking at the nodes
@@ -247,7 +266,7 @@ final class CableDrag {
             // out of the blocks and sable bodies, then friction where it touches
             for (int i = 1; i < n - 1; i++) {
                 Vector3d c = controls.get(i);
-                if (i == pin || c.distance(plugA) < ANCHOR_KEEP || c.distance(plugB) < ANCHOR_KEEP) {
+                if (fixed(i) || nearHook(c) || c.distance(plugA) < ANCHOR_KEEP || c.distance(plugB) < ANCHOR_KEEP) {
                     speed[i] = new Vector3d(c).sub(start[i]);
                     continue;
                 }
@@ -313,7 +332,7 @@ final class CableDrag {
     }
 
     private double weight(int i, int n) {
-        return i == 0 || i == n - 1 || i == pin ? 0.0 : 1.0;
+        return i == 0 || i == n - 1 || fixed(i) ? 0.0 : 1.0;
     }
 
     // follow the leader from one plug: each node in turn is pulled to within its stretch of the one before it, so a
@@ -568,31 +587,120 @@ final class CableDrag {
             return;
         }
         int node = atA ? 1 : controls.size() - 2;
-        if (rest.size() > 2 && node != pin) {
+        if (rest.size() > 2 && !fixed(node)) {
             int next = atA ? 1 : seg - 1;
             rest.set(next, rest.get(next) + Math.max(0.0, rest.get(seg)));
             rest.remove(seg);
             controls.remove(node);
             previous.remove(node);
-            if (pin > node) {
-                pin--;
-            }
+            removedAt(node);
         } else {
             rest.set(seg, MIN_STRETCH);
+        }
+    }
+
+    // held in hand: the node goes where the hand puts it, the wire doesn't move it
+    boolean fixed(int i) {
+        return i == pin;
+    }
+
+    // pulls the wire through each rope connector: the point of the wire nearest the connector is moved onto it,
+    // shared by the two nodes around it by how near each is. only sideways, along the wire it slides freely
+    private void threadHooks(int n) {
+        for (Hook h : hooks) {
+            int best = -1;
+            double bestT = 0.0;
+            double bestD = Double.MAX_VALUE;
+            // only the stretches next to the one it ran through last: it slides along from one to the next and never
+            // jumps across to another part of the wire that happens to pass close by
+            int lo = 0;
+            int hi = n - 2;
+            if (h.node >= 1 && h.node <= n - 2) {
+                lo = Math.max(0, h.node - 2);
+                hi = Math.min(n - 2, h.node + 1);
+            }
+            for (int k = lo; k <= hi; k++) {
+                Vector3d p = controls.get(k);
+                Vector3d d = new Vector3d(controls.get(k + 1)).sub(p);
+                double len2 = d.lengthSquared();
+                double t = len2 < 1.0e-12 ? 0.0 : Math.max(0.0, Math.min(1.0, new Vector3d(h.at).sub(p).dot(d) / len2));
+                double dist = new Vector3d(d).mul(t).add(p).distanceSquared(h.at);
+                if (dist < bestD) {
+                    bestD = dist;
+                    best = k;
+                    bestT = t;
+                }
+            }
+            if (best < 0) {
+                continue;
+            }
+            h.node = Math.max(1, Math.min(n - 2, bestT < 0.5 ? best : best + 1));
+            double w0 = weight(best, n) * (1.0 - bestT);
+            double w1 = weight(best + 1, n) * bestT;
+            double sum = w0 * (1.0 - bestT) + w1 * bestT;
+            if (sum < 1.0e-9) {
+                continue;
+            }
+            Vector3d point = new Vector3d(controls.get(best + 1)).sub(controls.get(best)).mul(bestT).add(controls.get(best));
+            Vector3d corr = new Vector3d(h.at).sub(point).div(sum);
+            controls.get(best).add(new Vector3d(corr).mul(w0));
+            controls.get(best + 1).add(new Vector3d(corr).mul(w1));
+        }
+    }
+
+    // right at a rope connector the wire goes through its block, it isn't pushed out of it there
+    private boolean nearHook(Vector3d c) {
+        for (Hook h : hooks) {
+            if (c.distanceSquared(h.at) < HOOK_FREE * HOOK_FREE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final double HOOK_FREE = 0.75;
+
+    Hook hookAt(int i) {
+        for (Hook h : hooks) {
+            if (h.node == i) {
+                return h;
+            }
+        }
+        return null;
+    }
+
+    // a node was taken out at i or put in at i, the held and hung nodes behind it move along
+    private void removedAt(int i) {
+        if (pin > i) {
+            pin--;
+        }
+        for (Hook h : hooks) {
+            if (h.node > i) {
+                h.node--;
+            }
+        }
+    }
+
+    private void insertedAt(int i) {
+        if (pin >= i) {
+            pin++;
+        }
+        for (Hook h : hooks) {
+            if (h.node >= i) {
+                h.node++;
+            }
         }
     }
 
     // a stretch that grew long gets a node in its middle, nodes crowded together are merged
     private void split() {
         for (int i = 1; i + 1 < controls.size() && rest.size() > 2; i++) {
-            if (i != pin && rest.get(i - 1) + rest.get(i) < MERGE_AT * 2.0) {
+            if (!fixed(i) && rest.get(i - 1) + rest.get(i) < MERGE_AT * 2.0) {
                 rest.set(i - 1, rest.get(i - 1) + rest.get(i));
                 rest.remove(i);
                 controls.remove(i);
                 previous.remove(i);
-                if (pin > i) {
-                    pin--;
-                }
+                removedAt(i);
                 i--;
             }
         }
@@ -605,9 +713,7 @@ final class CableDrag {
                 previous.add(i + 1, midPrev);
                 rest.set(i, half);
                 rest.add(i + 1, half);
-                if (pin >= i + 1) {
-                    pin++;
-                }
+                insertedAt(i + 1);
             }
         }
     }

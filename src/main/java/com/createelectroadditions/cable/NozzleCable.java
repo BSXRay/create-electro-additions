@@ -44,6 +44,8 @@ public final class NozzleCable {
     // where the rope's points last lay in the world, saved so a reloaded wire hangs the way it was laid
     @Nullable
     public List<Vector3d> shape;
+    // rope connectors the wire hangs on, by block position (a sable plot position for one on a sub level)
+    public final List<BlockPos> mounts = new ArrayList<>();
 
     public NozzleCable(UUID id, UUID subA, BlockPos posA, UUID subB, BlockPos posB, double length) {
         this.id = id;
@@ -75,6 +77,9 @@ public final class NozzleCable {
             tag.putDouble("LaidLength", laidLength);
             tag.putDouble("LaidDistance", laidDistance);
         }
+        if (!mounts.isEmpty()) {
+            tag.putLongArray("Mounts", mounts.stream().mapToLong(BlockPos::asLong).toArray());
+        }
         if (shape != null) {
             ListTag list = new ListTag();
             for (Vector3d p : shape) {
@@ -93,6 +98,9 @@ public final class NozzleCable {
         cable.electrified = tag.getBoolean("Electrified");
         cable.laidLength = tag.contains("LaidLength") ? tag.getDouble("LaidLength") : -1.0;
         cable.laidDistance = tag.getDouble("LaidDistance");
+        for (long m : tag.getLongArray("Mounts")) {
+            cable.mounts.add(BlockPos.of(m));
+        }
         ListTag list = tag.getList("Shape", Tag.TAG_DOUBLE);
         if (!list.isEmpty() && list.size() % 3 == 0) {
             List<Vector3d> shape = new ArrayList<>(list.size() / 3);

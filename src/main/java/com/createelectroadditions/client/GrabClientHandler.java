@@ -100,7 +100,15 @@ public final class GrabClientHandler {
             return;
         }
         if (heldCable != null) {
-            releaseCable();
+            // on a rope connector the wire is hung there, anywhere else the hand just lets go
+            BlockPos connector = ropeConnector(mc);
+            if (connector != null) {
+                PacketDistributor.sendToServer(new com.createelectroadditions.network.CableMountPacket(heldCable, connector));
+                heldCable = null;
+                event.setSwingHand(true);
+            } else {
+                releaseCable();
+            }
             event.setCanceled(true);
             return;
         }
@@ -118,6 +126,12 @@ public final class GrabClientHandler {
             heldCable = pick.cable().id;
             holdRange = Mth.clamp(pick.distance(), NozzleCables.MIN_HOLD_RANGE, NozzleCables.MAX_HOLD_RANGE);
             PacketDistributor.sendToServer(new CableHoldPacket(heldCable, CableHoldPacket.GRAB, pick.index(), holdRange));
+            event.setCanceled(true);
+            event.setSwingHand(true);
+            return;
+        }
+        // a wire hung on a rope connector is taken off it into the hand
+        if (takeFromConnector(mc, player)) {
             event.setCanceled(true);
             event.setSwingHand(true);
             return;
@@ -150,6 +164,54 @@ public final class GrabClientHandler {
         }
         event.setCanceled(true);
     }
+
+    // the rope connector the player looks at, if any
+    @Nullable
+    private static BlockPos ropeConnector(Minecraft mc) {
+        if (mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+            return null;
+        }
+        return NozzleCables.isRopeConnector(mc.level.getBlockState(hit.getBlockPos())) ? hit.getBlockPos() : null;
+    }
+
+    private static boolean takeFromConnector(Minecraft mc, LocalPlayer player) {
+        BlockPos pos = ropeConnector(mc);
+        if (pos == null) {
+            return false;
+        }
+        Vector3d at = new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+        SubLevel sub = Sable.HELPER.getContaining(mc.level, pos);
+        if (sub != null) {
+            sub.logicalPose().transformPosition(at);
+        }
+        ClientCables.Cable best = null;
+        int bestIndex = -1;
+        double bestDist = HUNG_REACH * HUNG_REACH;
+        for (ClientCables.Cable cable : ClientCables.all()) {
+            if (cable.id == null) {
+                continue;
+            }
+            for (int i = 1; i + 1 < cable.points.size(); i++) {
+                double d = cable.points.get(i).latest().distanceSquared(at);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = cable;
+                    bestIndex = i;
+                }
+            }
+        }
+        if (best == null) {
+            return false;
+        }
+        heldCable = best.id;
+        holdRange = Mth.clamp((float) player.getEyePosition().distanceTo(new Vec3(at.x, at.y, at.z)),
+                NozzleCables.MIN_HOLD_RANGE, NozzleCables.MAX_HOLD_RANGE);
+        PacketDistributor.sendToServer(new CableHoldPacket(heldCable, CableHoldPacket.GRAB, bestIndex, holdRange));
+        return true;
+    }
+
+    // how close to a rope connector's middle a wire counts as hung on it
+    private static final double HUNG_REACH = 0.6;
 
     // heavily insulated wire on a nozzle starts or finishes a wire between two nozzles
     private static boolean linkCable(Minecraft mc, LocalPlayer player) {
