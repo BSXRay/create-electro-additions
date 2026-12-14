@@ -438,9 +438,12 @@ final class CableDrag {
             laid += controls.get(i).distance(controls.get(i + 1));
         }
         // no slack left between hand and plug, or still stretched: the plug pays out. slack lying around is used up
-        // first, so pulling drags the wire along until it runs straight, then the wire comes out of the plug
+        // first, so pulling drags the wire along until it runs straight, then the wire comes out of the plug. only
+        // while the hand moves away from this plug: just picking up a wire that lies straight pays nothing out, or
+        // the plug ends would twitch with wire coming out on every tick
         double straight = plug.distance(pinAt);
-        if (length < straight * TIGHT || laid > length * PULLED) {
+        double away = straight - plug.distance(lastPinAt);
+        if (away > 1.0e-3 && (length < straight * TIGHT || laid > length * PULLED)) {
             int seg = atA ? 0 : rest.size() - 1;
             double grow = Math.min(Math.max(straight * TIGHT - length, (laid - length) * 0.5), maxLength - restLength());
             if (grow > 0.0) {
