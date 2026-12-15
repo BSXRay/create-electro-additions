@@ -109,7 +109,44 @@ public final class CableClampTargeting {
         InWorldNodeConnection connection = conductor(bestCable);
         WireInteractionHandler.targetedPoint = new NodeConnectionPoint(connection.node1(), connection.node2(), bestProgress);
         // the lineman's stick reaches for this spot
-        WireInteractionHandler.targetedPos = new Vec3(bestPoint.x, bestPoint.y, bestPoint.z);
+        setTargetedPos(new Vec3(bestPoint.x, bestPoint.y, bestPoint.z));
+    }
+
+    // electro energetics 1.1 keeps the spot the lineman's stick reaches for as a Vec3, 1.2 as a PosOnWire built
+    // from one. found by reflection so the mod runs on both
+    @Nullable
+    private static java.lang.reflect.Field targetedPosField;
+    private static boolean targetedPosLooked;
+
+    private static void setTargetedPos(Vec3 pos) {
+        if (!targetedPosLooked) {
+            targetedPosLooked = true;
+            try {
+                targetedPosField = WireInteractionHandler.class.getField("targetedPos");
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                targetedPosField = null;
+            }
+        }
+        java.lang.reflect.Field field = targetedPosField;
+        if (field == null) {
+            return;
+        }
+        try {
+            Class<?> type = field.getType();
+            if (type == Vec3.class) {
+                field.set(null, pos);
+                return;
+            }
+            Object current = field.get(null);
+            if (current != null) {
+                type.getMethod("setPos", Vec3.class).invoke(current, pos);
+            } else {
+                field.set(null, type.getConstructor(Vec3.class).newInstance(pos));
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // an electro energetics version that keeps it some other way: the stick just doesn't snap to our wire
+            targetedPosField = null;
+        }
     }
 
     // both conductors carry the same current around the loop, the meter reads the first one

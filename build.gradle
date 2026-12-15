@@ -27,6 +27,14 @@ repositories {
     }
 }
 
+sourceSets {
+    nomod {}
+}
+configurations {
+    nomodImplementation.extendsFrom implementation
+    nomodRuntimeOnly.extendsFrom runtimeOnly
+}
+
 neoForge {
     version = neo_version
 
@@ -38,7 +46,15 @@ neoForge {
     runs {
         client { client() }
         server { server(); programArgument '--nogui' }
+        // the same game with every other mod but this one, to check a world survives the mod being removed
+        clientWithoutMod {
+            client()
+            sourceSet = sourceSets.nomod
+            loadedMods = []
+        }
     }
+
+    addModdingDependenciesTo sourceSets.nomod
 
     mods {
         "${mod_id}" { sourceSet(sourceSets.main) }
@@ -57,9 +73,17 @@ dependencies {
         exclude group: 'com.tterrag.registrate', module: 'Registrate'
     }
     implementation "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
-    runtimeOnly("dev.simulated_team.simulated:simulated-neoforge-${minecraft_version}:${simulated_version}") { transitive = false }
+    // -PwithoutSimulated leaves it out: its dev jar crashes a dedicated server on its own
+    if (!project.hasProperty("withoutSimulated")) {
+        runtimeOnly("dev.simulated_team.simulated:simulated-neoforge-${minecraft_version}:${simulated_version}") { transitive = false }
+    }
     runtimeOnly "foundry.veil:veil-neoforge-${minecraft_version}:${veil_version}"
-    implementation "maven.modrinth:create-electro-energetics:${cee_version}"
+    // -PceeJar=<path> builds against a local electro energetics jar, to check a newer version before it is on maven
+    if (project.hasProperty("ceeJar")) {
+        implementation files(project.property("ceeJar"))
+    } else {
+        implementation "maven.modrinth:create-electro-energetics:${cee_version}"
+    }
     // optional: plugs also run power grid consumers when it is installed
     compileOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:power-grid:${powergrid_version}"
