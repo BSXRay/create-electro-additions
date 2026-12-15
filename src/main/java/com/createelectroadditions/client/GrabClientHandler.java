@@ -112,6 +112,18 @@ public final class GrabClientHandler {
             event.setCanceled(true);
             return;
         }
+        // shift right click on a plug pulls two coupled plugs apart, the server ignores a plug that isn't coupled
+        if (player.isShiftKeyDown() && mc.hitResult instanceof BlockHitResult shiftHit
+                && shiftHit.getType() == HitResult.Type.BLOCK) {
+            SubLevel shiftSub = Sable.HELPER.getContaining(mc.level, shiftHit.getBlockPos());
+            if (shiftSub != null && shiftSub.getLevel().getBlockEntity(shiftHit.getBlockPos()) instanceof HoseNozzleBlockEntity) {
+                PacketDistributor.sendToServer(new com.createelectroadditions.network.PlugUncouplePacket(
+                        shiftSub.getUniqueId(), shiftHit.getBlockPos()));
+                event.setCanceled(true);
+                event.setSwingHand(true);
+                return;
+            }
+        }
         if (NozzleCables.isWire(player.getMainHandItem()) && linkCable(mc, player)) {
             event.setCanceled(true);
             event.setSwingHand(true);

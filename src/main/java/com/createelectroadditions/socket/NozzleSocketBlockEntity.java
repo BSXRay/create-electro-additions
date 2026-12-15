@@ -77,7 +77,8 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
         SubLevel socketSub = Sable.HELPER.getContaining(this);
         Vec3 anchor = dockAnchorLocal();
         DockPolling.poll(this, NozzleDockService.all(),
-                nozzle -> !nozzle.isRemoved() && !nozzle.isDocked() && nozzle.canRedock(level.getGameTime()),
+                nozzle -> !nozzle.isRemoved() && !nozzle.isDocked() && nozzle.canRedock(level.getGameTime())
+                        && !com.createelectroadditions.dock.PlugCoupling.isPartner(nozzle),
                 nozzle -> Sable.HELPER.getContaining(nozzle),
                 HoseNozzleBlockEntity::worldCenter,
                 (nozzle, sub) -> {

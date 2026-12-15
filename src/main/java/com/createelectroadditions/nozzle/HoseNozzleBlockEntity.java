@@ -105,6 +105,13 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
 
     @Override
     public void updateGrab(UUID player, float range, boolean rotating, Quaterniondc orientation) {
+        // two coupled plugs are lifted as one: the hand always takes the plug underneath, see getGrabAnchor
+        if (dockedTarget instanceof com.createelectroadditions.dock.PlugCoupling coupling) {
+            // the hand turns the pair the way the clicked plug faces: the plug underneath sits upside down to it
+            Quaterniond partnerOrientation = new Quaterniond(orientation).mul(new Quaterniond(coupling.getDockOrientation()).conjugate());
+            coupling.partner().updateGrab(player, range, rotating, partnerOrientation);
+            return;
+        }
         if (isDocked()) {
             return;
         }
@@ -120,7 +127,27 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
 
     @Override
     public boolean canGrab() {
-        return !isDocked();
+        return !isDocked() || dockedTarget instanceof com.createelectroadditions.dock.PlugCoupling;
+    }
+
+    @Override
+    public void stopGrab(UUID player) {
+        if (dockedTarget instanceof com.createelectroadditions.dock.PlugCoupling coupling) {
+            coupling.partner().stopGrab(player);
+            return;
+        }
+        GrabbableActor.super.stopGrab(player);
+    }
+
+    // a plug with another coupled onto it is held by the contact face between the two, the middle of the pair, so
+    // neither end hangs heavier and the pair doesn't tip over in the hand
+    @Override
+    public Vector3d getGrabAnchor() {
+        Vector3d center = getGrabCenter();
+        if (com.createelectroadditions.dock.PlugCoupling.isPartner(this)) {
+            center.y -= 0.5;
+        }
+        return center;
     }
 
     @Override
@@ -130,6 +157,12 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
 
     public boolean isDocked() {
         return dockedTarget != null;
+    }
+
+    // what this nozzle is docked on, null when loose
+    @Nullable
+    public IDockable dockedTarget() {
+        return dockedTarget;
     }
 
     // what this nozzle is plugged into electrically: a socket's pins or the nodes of a device it docked on
@@ -201,7 +234,8 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         if (dockedTarget != null && !dockedTarget.isDockPresent()) {
             forceUndock();
         }
-        setPowered(subLevel, isDocked());
+        // a plug another plug is coupled onto is locked as much as the one on it: both put their handlebars down
+        setPowered(subLevel, isDocked() || com.createelectroadditions.dock.PlugCoupling.isPartner(this));
         if (isDocked()) {
             if (undockSafety > 0) {
                 undockSafety--;

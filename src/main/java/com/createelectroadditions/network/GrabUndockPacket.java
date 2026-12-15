@@ -53,10 +53,17 @@ public record GrabUndockPacket(UUID subLevelUUID, BlockPos nozzleLocalPos, float
             }
             // the nozzle sits in plot space, lift it into the world before the reach check
             Vec3 world = Sable.HELPER.projectOutOfSubLevel(level, Vec3.atCenterOf(nozzle.getBlockPos()));
-            if (!player.position().closerThan(world, REACH) || !nozzle.canUndock()) {
+            if (!player.position().closerThan(world, REACH)) {
                 return;
             }
-            nozzle.undock(level.getGameTime());
+            // a plug coupled onto another isn't pulled off by grabbing it, the pair is lifted as one
+            // and the plug underneath isn't docked at all, it is just taken
+            if (nozzle.isDocked() && !(nozzle.dockedTarget() instanceof com.createelectroadditions.dock.PlugCoupling)) {
+                if (!nozzle.canUndock()) {
+                    return;
+                }
+                nozzle.undock(level.getGameTime());
+            }
             nozzle.updateGrab(player.getUUID(), packet.range(), false, new Quaterniond());
         });
     }

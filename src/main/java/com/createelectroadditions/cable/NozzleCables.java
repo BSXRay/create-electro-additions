@@ -136,9 +136,9 @@ public final class NozzleCables {
             return new Vector3d(anchor);
         }
         Vector3d dir = sub.logicalPose().orientation().transform(new Vector3d(0.0, 1.0, 0.0));
-        if (!docked && dir.y < OUTLET_MIN_RISE) {
-            // a plug lying on its side or its back would send its outlet into the ground: the wire bends out of it
-            // sideways instead, the way the plug leans, or toward the other end if it lies flat on its back
+        // a plug lying on its side lets its wire out straight behind it, no rise. only a plug with its outlet pointing
+        // down into the ground sends the wire out level instead, the way the plug leans, or toward the other end
+        if (!docked && dir.y < OUTLET_DOWN) {
             Vector3d flat = new Vector3d(dir.x, 0.0, dir.z);
             if (flat.length() < 0.3) {
                 flat.set(toward.x - anchor.x, 0.0, toward.z - anchor.z);
@@ -147,7 +147,7 @@ public final class NozzleCables {
                 flat.set(1.0, 0.0, 0.0);
             }
             flat.normalize();
-            dir.set(flat.x, OUTLET_MIN_RISE, flat.z).normalize();
+            dir.set(flat.x, 0.0, flat.z);
         }
         Vector3d tip;
         if (docked) {
@@ -325,6 +325,7 @@ public final class NozzleCables {
         MinecraftServer server = event.getServer();
         for (ServerLevel level : server.getAllLevels()) {
             com.createelectroadditions.dock.DeviceDock.tick(level);
+            com.createelectroadditions.dock.PlugCoupling.tick(level);
             com.createelectroadditions.compat.powergrid.PowerGridCompat.tick(level);
             long start = System.nanoTime();
             tickLevel(level);
@@ -517,7 +518,8 @@ public final class NozzleCables {
     public static final double NO_GRAB_NEAR_PLUG = 1.5;
     // the wire runs this far straight out of a plug before it bends
     private static final double OUTLET_LENGTH = 0.2;
-    private static final double OUTLET_MIN_RISE = 0.35;
+    // a loose plug whose outlet points further down than this lets its wire out level
+    private static final double OUTLET_DOWN = -0.5;
     // straight out of the plug, then as far again bent down by this much
     private static final double DOCKED_OUTLET_LENGTH = 0.2;
     private static final double DOCKED_OUTLET_CURL = 0.7;

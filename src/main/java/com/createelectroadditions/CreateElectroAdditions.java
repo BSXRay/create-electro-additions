@@ -47,6 +47,7 @@ public class CreateElectroAdditions {
         r.playToServer(GrabDragPacket.TYPE, GrabDragPacket.STREAM_CODEC, GrabDragPacket::handle);
         r.playToServer(GrabStopPacket.TYPE, GrabStopPacket.STREAM_CODEC, GrabStopPacket::handle);
         r.playToServer(GrabUndockPacket.TYPE, GrabUndockPacket.STREAM_CODEC, GrabUndockPacket::handle);
+        r.playToServer(com.createelectroadditions.network.PlugUncouplePacket.TYPE, com.createelectroadditions.network.PlugUncouplePacket.STREAM_CODEC, com.createelectroadditions.network.PlugUncouplePacket::handle);
         r.playToServer(CableLinkPacket.TYPE, CableLinkPacket.STREAM_CODEC, CableLinkPacket::handle);
         r.playToServer(com.createelectroadditions.network.CableHoldPacket.TYPE, com.createelectroadditions.network.CableHoldPacket.STREAM_CODEC, com.createelectroadditions.network.CableHoldPacket::handle);
         r.playToServer(com.createelectroadditions.network.CableMountPacket.TYPE, com.createelectroadditions.network.CableMountPacket.STREAM_CODEC, com.createelectroadditions.network.CableMountPacket::handle);

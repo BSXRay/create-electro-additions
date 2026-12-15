@@ -32,13 +32,13 @@ final class CableDrag {
     // a node slower than this per tick stops
     private static final double STILL = 0.004;
     // stiffness: a node and the one after next stay at least this share of the wire between them apart, so the wire
-    // can't bend sharper than about 13 degrees over a node
-    private static final double BEND = 0.993;
-    private static final double BEND_WIDE = 0.985;
+    // can't bend sharper than about 20 degrees over a node
+    private static final double BEND = 0.985;
+    private static final double BEND_WIDE = 0.97;
     // right at a plug the wire may bend a lot more, so it curls away in a small bend instead of standing out in a big
     // arc: the bend constraints that reach the first or last two nodes use these
-    private static final double BEND_PLUG = 0.85;
-    private static final double BEND_WIDE_PLUG = 0.8;
+    private static final double BEND_PLUG = 0.6;
+    private static final double BEND_WIDE_PLUG = 0.5;
 
     // share of the way to straight out of its plug the node next to a plug turns each pass
     private static final double PLUG_STRAIGHT = 0.15;
@@ -604,9 +604,21 @@ final class CableDrag {
         }
     }
 
+    // soft right at the plug, then stiffer node by node until the normal stiffness: no sudden stiff part a few nodes
+    // out that holds the wire up in a hump before it can sag down
     private static double bend(int i, int j, int n, double normal, double nearPlug) {
-        return i <= 1 || j >= n - 2 ? nearPlug : normal;
+        int fromPlug = Math.min(i, n - 1 - j);
+        if (fromPlug <= 1) {
+            return nearPlug;
+        }
+        if (fromPlug >= PLUG_RAMP) {
+            return normal;
+        }
+        return nearPlug + (normal - nearPlug) * (fromPlug - 1) / (double) (PLUG_RAMP - 1);
     }
+
+    // nodes from a plug over which the stiffness grows back to normal
+    private static final int PLUG_RAMP = 6;
 
     // held in hand: the node goes where the hand puts it, the wire doesn't move it
     boolean fixed(int i) {

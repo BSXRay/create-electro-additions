@@ -2,13 +2,14 @@ package com.createelectroadditions.socket;
 
 import net.minecraft.world.phys.Vec3;
 
-// what a socket's connection bar carries: plain DC on two pins or real three phase on L1 L2 L3 N, each also with an
+// what a socket's connection bar carries: plain DC on two pins, only numbered since which one is plus depends on
+// the source (hovering a wire over a pin shows its voltage), or real three phase on L1 L2 L3 N, each also with an
 // extra data pin for the computercraft addon's data cables. nodes are in model pixels on the bar, contacts give the
 // pin each of the plug's conductors meets (L1 or +, N or -, L2, L3, data), -1 where the socket has none
 public enum SocketKind {
-    DC(false, false, pins(7, 9), new int[] {0, 1}, new String[] {"+", "-"}),
+    DC(false, false, pins(7, 9), new int[] {0, 1}, new String[] {"Node 1", "Node 2"}),
     THREE_PHASE(true, false, pins(5.5, 7, 8.5, 10), new int[] {0, 3, 1, 2}, new String[] {"L1", "L2", "L3", "N"}),
-    DC_DATA(false, true, pins(6, 8, 10), new int[] {0, 1, -1, -1, 2}, new String[] {"+", "-", "D"}),
+    DC_DATA(false, true, pins(6, 8, 10), new int[] {0, 1, -1, -1, 2}, new String[] {"Node 1", "Node 2", "D"}),
     THREE_PHASE_DATA(true, true, pins(5, 6.5, 8, 9.5, 11), new int[] {0, 3, 1, 2, 4},
             new String[] {"L1", "L2", "L3", "N", "D"});
 

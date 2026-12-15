@@ -41,7 +41,7 @@ public final class CableRenderer {
     private static final double GLOW_HALF = NozzleCableRope.RADIUS * 1.12;
     private static final int SUBDIVISIONS = 8;
     // a wire steeper than this (the up part of its direction) carries its tube sides from its neighbour
-    private static final double STEEP = 0.9;
+    private static final double STEEP = 0.95;
     private static final int SOFTEN_PASSES = 6;
     // a turn sharper than about 70 degrees counts as a kink or a short wiggle, a natural bend turns far less per link
     private static final double SPIKE_COS = 0.34;
@@ -115,7 +115,7 @@ public final class CableRenderer {
             Shape shape = SHAPES.computeIfAbsent(cable, c -> new Shape());
             if (!shape.matches(points)) {
                 shape.store(points);
-                shape.path = soften(smooth(despike(points)));
+                shape.path = easeEnds(soften(smooth(despike(points))));
                 shape.lights = null;
             }
             if (shape.lights == null || ++shape.lightAge > LIGHT_REFRESH_FRAMES) {
@@ -472,6 +472,82 @@ public final class CableRenderer {
         return current;
     }
 
+    // the wire right at each plug is redrawn as one smooth sweep: it starts the way the plug's outlet points and
+    // runs into the rest of the wire in its direction there (a cubic hermite curve between the two), so it leaves the
+    // plug in an even arc instead of a tight hook. the plug end and everything past the sweep stay as they are
+    private static List<Vector3d> easeEnds(List<Vector3d> path) {
+        int n = path.size();
+        if (n < 8) {
+            return path;
+        }
+        double total = 0.0;
+        for (int i = 1; i < n; i++) {
+            total += path.get(i).distance(path.get(i - 1));
+        }
+        double reach = Math.min(EASE_LENGTH, total * 0.35);
+        List<Vector3d> out = new ArrayList<>(path);
+        ease(out, reach, true);
+        ease(out, reach, false);
+        return out;
+    }
+
+    private static void ease(List<Vector3d> path, double reach, boolean fromStart) {
+        int n = path.size();
+        java.util.function.IntFunction<Vector3d> at = i -> path.get(fromStart ? i : n - 1 - i);
+        // where the sweep joins the wire, and the outlet's direction from the first straight bit
+        double run = 0.0;
+        int join = 1;
+        int outletEnd = 1;
+        for (; join < n / 2; join++) {
+            run += at.apply(join).distance(at.apply(join - 1));
+            if (run < OUTLET_RUN) {
+                outletEnd = join;
+            }
+            if (run >= reach) {
+                break;
+            }
+        }
+        if (join < 3 || join >= n - 1) {
+            return;
+        }
+        Vector3d p0 = at.apply(0);
+        Vector3d p1 = at.apply(join);
+        Vector3d t0 = new Vector3d(at.apply(outletEnd)).sub(p0);
+        Vector3d t1 = new Vector3d(at.apply(join + 1)).sub(at.apply(join - 1));
+        if (t0.lengthSquared() < 1.0e-10 || t1.lengthSquared() < 1.0e-10) {
+            return;
+        }
+        // tangents as long as the way between the two ends: a round, even arc
+        double chord = p0.distance(p1);
+        double strength = Math.max(chord, run * 0.6) * EASE_TENSION;
+        t0.normalize(strength);
+        t1.normalize(strength);
+        double floor = Math.min(p0.y, p1.y);
+        for (int i = 1; i < join; i++) {
+            double t = i / (double) join;
+            double t2 = t * t;
+            double t3 = t2 * t;
+            double h00 = 2 * t3 - 3 * t2 + 1;
+            double h10 = t3 - 2 * t2 + t;
+            double h01 = -2 * t3 + 3 * t2;
+            double h11 = t3 - t2;
+            Vector3d p = new Vector3d(
+                    h00 * p0.x + h10 * t0.x + h01 * p1.x + h11 * t1.x,
+                    h00 * p0.y + h10 * t0.y + h01 * p1.y + h11 * t1.y,
+                    h00 * p0.z + h10 * t0.z + h01 * p1.z + h11 * t1.z);
+            // never lower than the lower end, so it doesn't sink into the ground it lies on
+            p.y = Math.max(p.y, floor);
+            path.set(fromStart ? i : n - 1 - i, p);
+        }
+    }
+
+    // how much wire at each plug is drawn as one smooth sweep, at most
+    private static final double EASE_LENGTH = 1.2;
+    // the bit right at the plug that says which way its outlet points
+    private static final double OUTLET_RUN = 0.15;
+    // how far the sweep keeps each end's direction before it turns: higher is rounder
+    private static final double EASE_TENSION = 1.1;
+
     private static double catmull(double p0, double p1, double p2, double p3, double t, double t2, double t3) {
         return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
     }
@@ -483,35 +559,25 @@ public final class CableRenderer {
         Vector3d[] tangents = new Vector3d[n];
         for (int i = 0; i < n; i++) {
             Vector3d tangent = new Vector3d(path.get(Math.min(i + 1, n - 1))).sub(path.get(Math.max(i - 1, 0)));
-            if (tangent.lengthSquared() < 1.0e-10) {
-                tangent.set(1, 0, 0);
-            }
-            tangents[i] = tangent.normalize();
-        }
-        // the square tube must not turn about its own axis. each ring takes its sides from its own direction alone,
-        // level to the ground wherever the wire isn't steep, so no ring depends on how the rest of the wire lies and
-        // nothing spins when it moves. only steep bits, where "level" is unclear, carry the sides from their neighbour
-        Vector3d[] sides = new Vector3d[n];
-        for (int i = 0; i < n; i++) {
-            if (Math.abs(tangents[i].y) < STEEP) {
-                sides[i] = new Vector3d(tangents[i]).cross(0, 1, 0).normalize();
-            }
+            // two points on top of each other have no direction: the ring takes its neighbour's, never a made up one
+            tangents[i] = tangent.lengthSquared() < 1.0e-10 ? null : tangent.normalize();
         }
         for (int i = 1; i < n; i++) {
-            if (sides[i] == null && sides[i - 1] != null) {
-                sides[i] = carry(sides[i - 1], tangents[i]);
+            if (tangents[i] == null) {
+                tangents[i] = tangents[i - 1];
             }
         }
         for (int i = n - 2; i >= 0; i--) {
-            if (sides[i] == null && sides[i + 1] != null) {
-                sides[i] = carry(sides[i + 1], tangents[i]);
+            if (tangents[i] == null) {
+                tangents[i] = tangents[i + 1];
             }
         }
         for (int i = 0; i < n; i++) {
-            if (sides[i] == null) {
-                sides[i] = carry(new Vector3d(1, 0, 0), tangents[i]);
+            if (tangents[i] == null) {
+                tangents[i] = new Vector3d(1, 0, 0);
             }
         }
+        Vector3d[] sides = twistFreeSides(path, tangents);
         for (int i = 0; i < n; i++) {
             Vector3d side = sides[i];
             Vector3d up = new Vector3d(side).cross(tangents[i]).normalize();
@@ -543,6 +609,110 @@ public final class CableRenderer {
                 vertex(consumer, pose, d, camera, u1, v0, light, normal, style);
             }
         }
+    }
+
+    // the sides of the square tube along the wire. the frame is carried from ring to ring without turning about the
+    // wire, so the tube never jumps. lying flat it should stand level, so at every ring that isn't steep the turn to
+    // level is measured (a square looks the same every quarter turn, so only the nearest quarter counts) and those
+    // turns are smoothed out over TWIST_SPREAD of wire: the tube evens out slowly along its length instead of
+    // twisting at one spot. the result only depends on how the wire lies, so it doesn't spin while it moves
+    private static Vector3d[] twistFreeSides(List<Vector3d> path, Vector3d[] tangents) {
+        int n = tangents.length;
+        Vector3d[] carried = new Vector3d[n];
+        Vector3d first = level(tangents[0]);
+        carried[0] = first != null ? first : carry(new Vector3d(1, 0, 0), tangents[0]);
+        for (int i = 1; i < n; i++) {
+            carried[i] = transport(carried[i - 1], tangents[i - 1], tangents[i]);
+        }
+        double quarter = Math.PI / 2.0;
+        double[] turn = new double[n];
+        double[] weight = new double[n];
+        double last = 0.0;
+        for (int i = 0; i < n; i++) {
+            Vector3d level = level(tangents[i]);
+            if (level == null) {
+                continue;
+            }
+            Vector3d up = new Vector3d(carried[i]).cross(tangents[i]);
+            double a = Math.atan2(level.dot(up), level.dot(carried[i]));
+            // the quarter turn nearest the last one measured, so the turns run on without jumps
+            a += quarter * Math.rint((last - a) / quarter);
+            turn[i] = a;
+            last = a;
+            double flat = 1.0 - Math.abs(tangents[i].y);
+            // only the flat bits really ask to be level, a steep bit hardly at all
+            weight[i] = flat * flat * flat * flat;
+        }
+        double[] along = new double[n];
+        for (int i = 1; i < n; i++) {
+            along[i] = along[i - 1] + path.get(i).distance(path.get(i - 1));
+        }
+        double[] smoothed = new double[n];
+        int from = 0;
+        for (int i = 0; i < n; i++) {
+            while (along[i] - along[from] > TWIST_SPREAD * 3.0) {
+                from++;
+            }
+            double sum = 0.0;
+            double total = 0.0;
+            for (int j = from; j < n && along[j] - along[i] <= TWIST_SPREAD * 3.0; j++) {
+                if (weight[j] <= 0.0) {
+                    continue;
+                }
+                double d = (along[j] - along[i]) / TWIST_SPREAD;
+                double w = weight[j] * Math.exp(-0.5 * d * d);
+                sum += turn[j] * w;
+                total += w;
+            }
+            smoothed[i] = total > 1.0e-9 ? sum / total : Double.NaN;
+        }
+        // where no ring nearby lies level the tube keeps the turn of the nearest one that does
+        double carriedTurn = last;
+        for (int i = n - 1; i >= 0; i--) {
+            if (Double.isNaN(smoothed[i])) {
+                smoothed[i] = carriedTurn;
+            } else {
+                carriedTurn = smoothed[i];
+            }
+        }
+        // the tube never turns faster than MAX_TWIST per block of wire, both ways along it, so a turn is always
+        // spread over a long stretch and never happens on one segment
+        for (int i = 1; i < n; i++) {
+            double limit = MAX_TWIST * (along[i] - along[i - 1]);
+            smoothed[i] = Math.clamp(smoothed[i], smoothed[i - 1] - limit, smoothed[i - 1] + limit);
+        }
+        for (int i = n - 2; i >= 0; i--) {
+            double limit = MAX_TWIST * (along[i + 1] - along[i]);
+            smoothed[i] = Math.clamp(smoothed[i], smoothed[i + 1] - limit, smoothed[i + 1] + limit);
+        }
+        Vector3d[] sides = new Vector3d[n];
+        for (int i = 0; i < n; i++) {
+            double a = smoothed[i];
+            Vector3d up = new Vector3d(carried[i]).cross(tangents[i]);
+            sides[i] = new Vector3d(carried[i]).mul(Math.cos(a)).add(up.mul(Math.sin(a))).normalize();
+        }
+        return sides;
+    }
+
+    // the side that lies level for a wire running this way, null where it runs almost straight up or down
+    @Nullable
+    private static Vector3d level(Vector3d tangent) {
+        if (Math.abs(tangent.y) > STEEP) {
+            return null;
+        }
+        return new Vector3d(tangent).cross(0, 1, 0).normalize();
+    }
+
+    // how far along the wire a turn of the tube is spread out
+    private static final double TWIST_SPREAD = 1.5;
+    // the fastest the tube turns about itself, radians per block of wire (about 60 degrees)
+    private static final double MAX_TWIST = 1.05;
+
+    // the side of the previous ring, turned along with the wire from its direction to the next: the same turn the
+    // wire makes, so even at a sharp bend the tube keeps its sides and doesn't flip
+    private static Vector3d transport(Vector3d side, Vector3d from, Vector3d to) {
+        Vector3d next = new org.joml.Quaterniond().rotationTo(from, to).transform(new Vector3d(side));
+        return carry(next, to);
     }
 
     // the side vector of the previous ring, turned just enough to stand square on the new tangent

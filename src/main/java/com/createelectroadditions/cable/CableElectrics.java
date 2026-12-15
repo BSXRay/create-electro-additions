@@ -213,10 +213,14 @@ public final class CableElectrics {
                 contacts = null;
             }
             // the data pin's contact lets the computercraft addon's data cables through, see DataCables
-            boolean dataPin = contacts != null && level.getBlockState(contacts.pos()).getBlock() instanceof NozzleSocketBlock socket
-                    && socket.isData();
+            // a coupled plug passes data straight on too
+            boolean dataPin = contacts != null && (level.getBlockState(contacts.pos()).getBlock() instanceof NozzleSocketBlock socket
+                    && socket.isData() || level.getBlockEntity(contacts.pos()) instanceof HoseNozzleBlockEntity);
+            // a plug coupled onto this one makes its contacts with this plug's conductors itself, they stay
+            BlockPos coupledFrom = com.createelectroadditions.dock.PlugCoupling.coupledFrom(nozzle);
             for (int i = 0; i < CONDUCTORS; i++) {
                 InWorldNode own = new InWorldNode(i, nozzlePos);
+                InWorldNode coupled = coupledFrom == null ? null : new InWorldNode(i, coupledFrom);
                 WireType contact = dataPin && i == DATA_CONDUCTOR ? dataContact : plain;
                 InWorldNode wanted = contacts == null || i >= contacts.nodes().length || contacts.nodes()[i] < 0 ? null
                         : new InWorldNode(contacts.nodes()[i], contacts.pos());
@@ -226,6 +230,9 @@ public final class CableElectrics {
                         continue;
                     }
                     InWorldNode other = c.node1().equals(own) ? c.node2() : c.node1();
+                    if (other.equals(coupled)) {
+                        continue;
+                    }
                     if (!other.equals(wanted) || data.wireType() != contact) {
                         sd.removeConnectionNoDrops(c);
                     }
