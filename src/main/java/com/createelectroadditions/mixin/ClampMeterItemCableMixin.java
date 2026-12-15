@@ -16,7 +16,7 @@ public abstract class ClampMeterItemCableMixin {
     @Inject(method = "setMetering", at = @At("HEAD"), cancellable = true)
     private void createElectroAdditions$meterRope(float amperage, CallbackInfo ci) {
         if (CableClampTargeting.isTargeted(WireInteractionHandler.targetedPoint)) {
-            ElectricPropertiesOverlay.INSTANCE.setAmmeter(Math.abs(amperage));
+            ElectricPropertiesOverlay.INSTANCE.setAmmeter(CableClampTargeting.smoothAmps(Math.abs(amperage)));
             ci.cancel();
         }
     }

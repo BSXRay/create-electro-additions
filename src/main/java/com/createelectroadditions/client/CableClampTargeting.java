@@ -82,6 +82,10 @@ public final class CableClampTargeting {
         Vector3d dir = new Vector3d(look.x, look.y, look.z);
         for (ClientCables.Cable cable : ClientCables.all()) {
             List<ClientCables.Point> points = cable.points;
+            // a hose carries no current, the meter has nothing to read on it
+            if (CableRenderer.isHose(mc.level, cable)) {
+                continue;
+            }
             int n = points.size();
             for (int i = 0; i < n - 1; i++) {
                 Vector3d a = points.get(i).position;
@@ -105,6 +109,11 @@ public final class CableClampTargeting {
         if (bestCable == null) {
             return;
         }
+        // the eased reading starts over on another wire
+        if (lastTargeted != bestCable) {
+            shownAmps = Float.NaN;
+            lastTargeted = bestCable;
+        }
         targeted = bestCable;
         InWorldNodeConnection connection = conductor(bestCable);
         WireInteractionHandler.targetedPoint = new NodeConnectionPoint(connection.node1(), connection.node2(), bestProgress);
@@ -112,8 +121,8 @@ public final class CableClampTargeting {
         setTargetedPos(new Vec3(bestPoint.x, bestPoint.y, bestPoint.z));
     }
 
-    // electro energetics 1.1 keeps the spot the lineman's stick reaches for as a Vec3, 1.2 as a PosOnWire built
-    // from one. found by reflection so the mod runs on both
+    // electro energetics 1.1 keeps the spot the lineman's stick and clamp meter reach for as a Vec3, 1.2 as a
+    // PosOnWire built from one. found by reflection so the mod runs on both
     @Nullable
     private static java.lang.reflect.Field targetedPosField;
     private static boolean targetedPosLooked;
@@ -139,6 +148,9 @@ public final class CableClampTargeting {
             }
             Object current = field.get(null);
             if (current != null) {
+                // 1.2 draws the clamp meter reaching out to this spot, gliding from where it was last tick: tick()
+                // moves the spot along to "last tick" first, otherwise it glides from a long stale spot every frame
+                type.getMethod("tick").invoke(current);
                 type.getMethod("setPos", Vec3.class).invoke(current, pos);
             } else {
                 field.set(null, type.getConstructor(Vec3.class).newInstance(pos));
@@ -147,6 +159,18 @@ public final class CableClampTargeting {
             // an electro energetics version that keeps it some other way: the stick just doesn't snap to our wire
             targetedPosField = null;
         }
+    }
+
+    // the current through the rope wobbles a little from tick to tick; shown raw the reading jumps up and down,
+    // so it eases toward the new value instead
+    private static float shownAmps = Float.NaN;
+    @Nullable
+    private static ClientCables.Cable lastTargeted;
+    private static final float AMPS_EASE = 0.15f;
+
+    public static float smoothAmps(float amps) {
+        shownAmps = Float.isNaN(shownAmps) ? amps : shownAmps + (amps - shownAmps) * AMPS_EASE;
+        return shownAmps;
     }
 
     // both conductors carry the same current around the loop, the meter reads the first one

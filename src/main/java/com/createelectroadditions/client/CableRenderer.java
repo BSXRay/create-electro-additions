@@ -274,7 +274,7 @@ public final class CableRenderer {
     }
 
     // a hose between fluid plugs, drawn as one
-    private static boolean isHose(ClientLevel level, ClientCables.Cable cable) {
+    public static boolean isHose(ClientLevel level, ClientCables.Cable cable) {
         return cable.posA != null && level.getBlockState(cable.posA).getBlock() instanceof com.createelectroadditions.nozzle.FluidNozzleBlock
                 || cable.posB != null && level.getBlockState(cable.posB).getBlock() instanceof com.createelectroadditions.nozzle.FluidNozzleBlock;
     }
