@@ -86,6 +86,8 @@ public final class CableTags {
     }
 
     // electro energetics' wire tie at every tag, unturned like its own
+    private static final double TIE_DISTANCE = 48.0;
+
     public static void renderTies(ClientLevel level, PoseStack ms, MultiBufferSource buffers, Vec3 camera, float partial) {
         for (ClientCables.Cable cable : ClientCables.all()) {
             if (cable.tags.isEmpty() || cable.points.isEmpty()) {
@@ -93,6 +95,10 @@ public final class CableTags {
             }
             for (CableTag tag : cable.tags) {
                 Vector3d p = position(cable, tag, partial);
+                // a paper label is too small to see from far away
+                if (p.distanceSquared(camera.x, camera.y, camera.z) > TIE_DISTANCE * TIE_DISTANCE) {
+                    continue;
+                }
                 Vector3d along = tangent(cable, tag, partial);
                 double flat = Math.sqrt(along.x * along.x + along.z * along.z);
                 ms.pushPose();

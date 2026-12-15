@@ -125,13 +125,14 @@ public final class CableRenderer {
         RenderType glowing = RenderType.entityTranslucentEmissive(InventoryMenu.BLOCK_ATLAS);
         PoseStack.Pose pose = event.getPoseStack().last();
 
-        List<List<Vector3d>> paths = new ArrayList<>();
+        List<Frames> paths = new ArrayList<>();
         List<int[]> lights = new ArrayList<>();
         List<Float> glows = new ArrayList<>();
         List<Style> styles = new ArrayList<>();
         List<TextureAtlasSprite> sprites = new ArrayList<>();
-        List<Vector3d> highlighted = null;
+        Frames highlighted = null;
         Frustum frustum = event.getFrustum();
+        double renderDistance = mc.options.getEffectiveRenderDistance() * 16.0;
         for (ClientCables.Cable cable : ClientCables.all()) {
             List<Vector3d> points = renderPoints(cable, partial);
             if (points.size() < 2) {
@@ -148,11 +149,13 @@ public final class CableRenderer {
             }
             lockEnds(level, cable, points, partial);
             // a wire out of view isn't smoothed or drawn at all
-            if (frustum != null && !frustum.isVisible(bounds(points))) {
+            AABB box = bounds(points);
+            if (frustum != null && !frustum.isVisible(box)) {
                 continue;
             }
             // a wire lying still comes out the same every frame: its smoothed curve and the light along it are kept
             Shape shape = SHAPES.computeIfAbsent(cable, c -> new Shape());
+            shape.bounds = box;
             if (!shape.matches(points)) {
                 shape.store(points);
                 shape.path = easeEnds(soften(smooth(despike(points))));
@@ -160,12 +163,18 @@ public final class CableRenderer {
             }
             if (shape.lights == null || ++shape.lightAge > LIGHT_REFRESH_FRAMES) {
                 shape.lights = segmentLights(level, shape.path);
-                shape.lightAge = 0;
+                // spread the next refresh out, so not every wire looks its light up on the same frame
+                shape.lightAge = Math.floorMod(cable.id.hashCode(), LIGHT_REFRESH_FRAMES / 2);
             }
-            paths.add(shape.path);
+            int lod = lod(box, camera, renderDistance);
+            if (lod < 0) {
+                continue;
+            }
+            Frames frames = shape.frames(lod);
+            paths.add(frames);
             lights.add(shape.lights);
             if (cable == CableClampTargeting.targeted()) {
-                highlighted = shape.path;
+                highlighted = frames;
             }
             glows.add(Mth.clamp((cable.heat - GLOW_START) / (1f - GLOW_START), 0f, 1f));
             boolean hose = isHose(level, cable);
@@ -299,6 +308,16 @@ public final class CableRenderer {
     private static final class Shape {
         double[] input = new double[0];
         List<Vector3d> path;
+        AABB bounds;
+        // the tube's frames at each level of detail, made when first needed and kept while the curve stays the same
+        final Frames[] frames = new Frames[LOD_STEPS.length];
+
+        Frames frames(int lod) {
+            if (frames[lod] == null) {
+                frames[lod] = CableRenderer.frames(path, LOD_STEPS[lod]);
+            }
+            return frames[lod];
+        }
         int[] lights;
         int lightAge;
 
@@ -316,6 +335,7 @@ public final class CableRenderer {
         }
 
         void store(List<Vector3d> points) {
+            java.util.Arrays.fill(frames, null);
             input = new double[points.size() * 3];
             for (int i = 0; i < points.size(); i++) {
                 Vector3d p = points.get(i);
@@ -545,37 +565,43 @@ public final class CableRenderer {
     private static void ease(List<Vector3d> path, double reach, boolean fromStart) {
         int n = path.size();
         java.util.function.IntFunction<Vector3d> at = i -> path.get(fromStart ? i : n - 1 - i);
-        // where the sweep joins the wire, and the outlet's direction from the first straight bit
-        double run = 0.0;
-        int join = 1;
-        int outletEnd = 1;
-        for (; join < n / 2; join++) {
-            run += at.apply(join).distance(at.apply(join - 1));
-            if (run < OUTLET_RUN) {
-                outletEnd = join;
-            }
-            if (run >= reach) {
-                break;
-            }
+        // how far along the wire each point lies from the plug
+        int half = n / 2;
+        double[] cum = new double[half + 1];
+        for (int i = 1; i <= half; i++) {
+            cum[i] = cum[i - 1] + at.apply(i).distance(at.apply(i - 1));
         }
-        if (join < 3 || join >= n - 1) {
+        // the sweep joins the wire exactly at the reach, between two points: it glides along as the wire moves
+        // instead of hopping from point to point, which made the ends twitch while the wire was carried
+        int join = 1;
+        while (join < half && cum[join] < reach) {
+            join++;
+        }
+        if (join < 3 || join >= half || cum[join] < reach) {
             return;
         }
-        Vector3d p0 = at.apply(0);
-        Vector3d p1 = at.apply(join);
-        Vector3d t0 = new Vector3d(at.apply(outletEnd)).sub(p0);
-        Vector3d t1 = new Vector3d(at.apply(join + 1)).sub(at.apply(join - 1));
+        double f = (reach - cum[join - 1]) / Math.max(1.0e-9, cum[join] - cum[join - 1]);
+        Vector3d p0 = new Vector3d(at.apply(0));
+        Vector3d p1 = new Vector3d(at.apply(join - 1)).lerp(at.apply(join), f);
+        Vector3d t1 = tangentAt(at, join - 1, n).lerp(tangentAt(at, join, n), f);
+        // the outlet's direction: from the plug to the point OUTLET_RUN along, also taken between two points
+        int o = 1;
+        while (o < join && cum[o] < OUTLET_RUN) {
+            o++;
+        }
+        double fo = Math.clamp((OUTLET_RUN - cum[o - 1]) / Math.max(1.0e-9, cum[o] - cum[o - 1]), 0.0, 1.0);
+        Vector3d t0 = new Vector3d(at.apply(o - 1)).lerp(at.apply(o), fo).sub(p0);
         if (t0.lengthSquared() < 1.0e-10 || t1.lengthSquared() < 1.0e-10) {
             return;
         }
         // tangents as long as the way between the two ends: a round, even arc
         double chord = p0.distance(p1);
-        double strength = Math.max(chord, run * 0.6) * EASE_TENSION;
+        double strength = Math.max(chord, reach * 0.6) * EASE_TENSION;
         t0.normalize(strength);
         t1.normalize(strength);
         double floor = Math.min(p0.y, p1.y);
         for (int i = 1; i < join; i++) {
-            double t = i / (double) join;
+            double t = cum[i] / reach;
             double t2 = t * t;
             double t3 = t2 * t;
             double h00 = 2 * t3 - 3 * t2 + 1;
@@ -592,6 +618,10 @@ public final class CableRenderer {
         }
     }
 
+    private static Vector3d tangentAt(java.util.function.IntFunction<Vector3d> at, int i, int n) {
+        return new Vector3d(at.apply(Math.min(i + 1, n - 1))).sub(at.apply(Math.max(i - 1, 0)));
+    }
+
     // how much wire at each plug is drawn as one smooth sweep, at most
     private static final double EASE_LENGTH = 1.2;
     // the bit right at the plug that says which way its outlet points
@@ -603,10 +633,64 @@ public final class CableRenderer {
         return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
     }
 
-    private static void drawTube(VertexConsumer consumer, PoseStack.Pose pose, List<Vector3d> path,
-                                 @Nullable int[] lights, TextureAtlasSprite sprite, Vec3 camera, Style style) {
+    // level of detail: a wire further away is drawn from every 2nd, 4th or 8th ring of its curve. the steps sit at
+    // shares of the render distance, and a wire past the render distance isn't drawn at all
+    private static final int[] LOD_STEPS = {1, 2, 4, 8};
+    private static final double[] LOD_SHARES = {0.15, 0.3, 0.55};
+    private static final double LOD_MIN_DISTANCE = 16.0;
+
+    // -1 when the wire lies past the render distance
+    private static int lod(AABB box, Vec3 camera, double renderDistance) {
+        double dx = Math.max(0.0, Math.max(box.minX - camera.x, camera.x - box.maxX));
+        double dy = Math.max(0.0, Math.max(box.minY - camera.y, camera.y - box.maxY));
+        double dz = Math.max(0.0, Math.max(box.minZ - camera.z, camera.z - box.maxZ));
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > renderDistance) {
+            return -1;
+        }
+        int lod = 0;
+        while (lod < LOD_SHARES.length && d > Math.max(LOD_MIN_DISTANCE, renderDistance * LOD_SHARES[lod])) {
+            lod++;
+        }
+        return lod;
+    }
+
+    // the rings a tube is built from: the curve's points (every step-th), and at each the side and up the ring's
+    // corners sit along. working out the twist is the costly part of drawing a wire, so it is kept per curve
+    private static final class Frames {
+        final List<Vector3d> path;
+        // per point: side x y z, up x y z
+        final double[] frame;
+        // per point: its index on the full curve, where the light is looked up
+        final int[] source;
+
+        Frames(List<Vector3d> path, double[] frame, int[] source) {
+            this.path = path;
+            this.frame = frame;
+            this.source = source;
+        }
+    }
+
+    private static Frames frames(List<Vector3d> full, int step) {
+        int[] source;
+        List<Vector3d> path;
+        if (step <= 1 || full.size() <= 3) {
+            path = full;
+            source = new int[full.size()];
+            for (int i = 0; i < source.length; i++) {
+                source[i] = i;
+            }
+        } else {
+            int last = full.size() - 1;
+            int count = (last + step - 1) / step + 1;
+            source = new int[count];
+            path = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                source[i] = Math.min(i * step, last);
+                path.add(full.get(source[i]));
+            }
+        }
         int n = path.size();
-        Vector3d[][] rings = new Vector3d[n][];
         Vector3d[] tangents = new Vector3d[n];
         for (int i = 0; i < n; i++) {
             Vector3d tangent = new Vector3d(path.get(Math.min(i + 1, n - 1))).sub(path.get(Math.max(i - 1, 0)));
@@ -629,44 +713,87 @@ public final class CableRenderer {
             }
         }
         Vector3d[] sides = twistFreeSides(path, tangents);
+        double[] frame = new double[n * 6];
         for (int i = 0; i < n; i++) {
             Vector3d side = sides[i];
             Vector3d up = new Vector3d(side).cross(tangents[i]).normalize();
+            frame[i * 6] = side.x;
+            frame[i * 6 + 1] = side.y;
+            frame[i * 6 + 2] = side.z;
+            frame[i * 6 + 3] = up.x;
+            frame[i * 6 + 4] = up.y;
+            frame[i * 6 + 5] = up.z;
+        }
+        return new Frames(path, frame, source);
+    }
+
+    // the corner order around a ring, as (side, up) signs; face k runs from corner k to corner k+1
+    private static final int[] CORNER_S = {1, -1, -1, 1};
+    private static final int[] CORNER_U = {1, 1, -1, -1};
+    // ring corners of the tube being drawn, camera relative, reused between tubes
+    private static float[] ringScratch = new float[0];
+
+    private static void drawTube(VertexConsumer consumer, PoseStack.Pose pose, Frames frames,
+                                 @Nullable int[] lights, TextureAtlasSprite sprite, Vec3 camera, Style style) {
+        List<Vector3d> path = frames.path;
+        double[] f = frames.frame;
+        int n = path.size();
+        if (n < 2) {
+            return;
+        }
+        if (ringScratch.length < n * 12) {
+            ringScratch = new float[n * 12 + 96];
+        }
+        float[] ring = ringScratch;
+        double half = style.half();
+        for (int i = 0; i < n; i++) {
             Vector3d c = path.get(i);
-            rings[i] = new Vector3d[]{
-                    corner(c, side, up, 1, 1, style.half()), corner(c, side, up, -1, 1, style.half()),
-                    corner(c, side, up, -1, -1, style.half()), corner(c, side, up, 1, -1, style.half())};
+            double cx = c.x - camera.x;
+            double cy = c.y - camera.y;
+            double cz = c.z - camera.z;
+            for (int k = 0; k < 4; k++) {
+                double s = CORNER_S[k] * half;
+                double u = CORNER_U[k] * half;
+                ring[i * 12 + k * 3] = (float) (cx + f[i * 6] * s + f[i * 6 + 3] * u);
+                ring[i * 12 + k * 3 + 1] = (float) (cy + f[i * 6 + 1] * s + f[i * 6 + 4] * u);
+                ring[i * 12 + k * 3 + 2] = (float) (cz + f[i * 6 + 2] * s + f[i * 6 + 5] * u);
+            }
         }
         float[] uv = style.uv();
         float u0 = sprite.getU(uv[0] / 16f);
         float v0 = sprite.getV(uv[1] / 16f);
         float v1 = sprite.getV(uv[3] / 16f);
         float uSpan = (uv[2] - uv[0]) / 16f;
+        int r = style.r(), g = style.g(), b = style.b(), a = style.a();
         for (int i = 0; i < n - 1; i++) {
-            int light = style.fullBright() || lights == null || i >= lights.length ? LightTexture.FULL_BRIGHT : lights[i];
+            int src = frames.source[i];
+            int light = style.fullBright() || lights == null || src >= lights.length ? LightTexture.FULL_BRIGHT : lights[src];
             // the strip is 8 pixels long for half a block of wire
             float length = (float) path.get(i).distance(path.get(i + 1));
             float u1 = sprite.getU(uv[0] / 16f + Math.min(uSpan, length));
+            // face normals: the ring's up, -side, -up, side
             for (int k = 0; k < 4; k++) {
                 int k2 = (k + 1) % 4;
-                Vector3d a = rings[i][k];
-                Vector3d b = rings[i][k2];
-                Vector3d c = rings[i + 1][k2];
-                Vector3d d = rings[i + 1][k];
-                Vector3d normal = new Vector3d(a).add(b).sub(path.get(i)).sub(path.get(i)).normalize();
-                vertex(consumer, pose, a, camera, u0, v0, light, normal, style);
-                vertex(consumer, pose, b, camera, u0, v1, light, normal, style);
-                vertex(consumer, pose, c, camera, u1, v1, light, normal, style);
-                vertex(consumer, pose, d, camera, u1, v0, light, normal, style);
+                float nx, ny, nz;
+                switch (k) {
+                    case 0 -> { nx = (float) f[i * 6 + 3]; ny = (float) f[i * 6 + 4]; nz = (float) f[i * 6 + 5]; }
+                    case 1 -> { nx = (float) -f[i * 6]; ny = (float) -f[i * 6 + 1]; nz = (float) -f[i * 6 + 2]; }
+                    case 2 -> { nx = (float) -f[i * 6 + 3]; ny = (float) -f[i * 6 + 4]; nz = (float) -f[i * 6 + 5]; }
+                    default -> { nx = (float) f[i * 6]; ny = (float) f[i * 6 + 1]; nz = (float) f[i * 6 + 2]; }
+                }
+                int pa = i * 12 + k * 3, pb = i * 12 + k2 * 3, pc = (i + 1) * 12 + k2 * 3, pd = (i + 1) * 12 + k * 3;
+                consumer.addVertex(pose, ring[pa], ring[pa + 1], ring[pa + 2]).setColor(r, g, b, a).setUv(u0, v0)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+                consumer.addVertex(pose, ring[pb], ring[pb + 1], ring[pb + 2]).setColor(r, g, b, a).setUv(u0, v1)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+                consumer.addVertex(pose, ring[pc], ring[pc + 1], ring[pc + 2]).setColor(r, g, b, a).setUv(u1, v1)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+                consumer.addVertex(pose, ring[pd], ring[pd + 1], ring[pd + 2]).setColor(r, g, b, a).setUv(u1, v0)
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
             }
         }
     }
 
-    // the sides of the square tube along the wire. the frame is carried from ring to ring without turning about the
-    // wire, so the tube never jumps. lying flat it should stand level, so at every ring that isn't steep the turn to
-    // level is measured (a square looks the same every quarter turn, so only the nearest quarter counts) and those
-    // turns are smoothed out over TWIST_SPREAD of wire: the tube evens out slowly along its length instead of
-    // twisting at one spot. the result only depends on how the wire lies, so it doesn't spin while it moves
     private static Vector3d[] twistFreeSides(List<Vector3d> path, Vector3d[] tangents) {
         int n = tangents.length;
         Vector3d[] carried = new Vector3d[n];
@@ -775,19 +902,4 @@ public final class CableRenderer {
         return next.normalize();
     }
 
-    private static Vector3d corner(Vector3d center, Vector3d side, Vector3d up, int s, int u, double half) {
-        return new Vector3d(center).add(side.x * s * half, side.y * s * half, side.z * s * half)
-                .add(up.x * u * half, up.y * u * half, up.z * u * half);
-    }
-
-    private static void vertex(VertexConsumer consumer, PoseStack.Pose pose, Vector3d p, Vec3 camera, float u, float v,
-                               int light, Vector3d normal, Style style) {
-        // camera relative in double first, world coordinates are too big for float precision
-        consumer.addVertex(pose, (float) (p.x - camera.x), (float) (p.y - camera.y), (float) (p.z - camera.z))
-                .setColor(style.r(), style.g(), style.b(), style.a())
-                .setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(light)
-                .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
-    }
 }

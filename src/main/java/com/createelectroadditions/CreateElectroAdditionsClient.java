@@ -63,6 +63,14 @@ public class CreateElectroAdditionsClient {
                 .builder(ModRegistry.FLUID_NOZZLE_BE.get())
                 .factory(HoseNozzleVisual::new)
                 .apply());
+        event.enqueueWork(CreateElectroAdditionsClient::registerSocketVisual);
+    }
+
+    // sockets as flywheel instances, see NozzleSocketVisual
+    private static void registerSocketVisual() {
+        SimpleBlockEntityVisualizer.builder(ModRegistry.NOZZLE_SOCKET_BE.get())
+                .factory(com.createelectroadditions.socket.NozzleSocketVisual::new)
+                .apply();
     }
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
