@@ -39,7 +39,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.FluidState;
@@ -54,7 +54,9 @@ import org.jetbrains.annotations.Nullable;
 public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEntity>, IWrenchable, SimpleWaterloggedBlock,
         ElectricalDeviceBlock<SocketConnectorDevice> {
 
-    public static final EnumProperty<Direction> FACING = EnumProperty.create("facing", Direction.class, d -> true);
+    // the vanilla facing property, not an own one with the same name and values: world edit, schematics and other
+    // tools look the property up as vanilla's and found no state on the socket
+    public static final DirectionProperty FACING = BlockStateProperties.FACING;
     public static final BooleanProperty OPEN = BlockStateProperties.OPEN;
     public static final IntegerProperty LID_HINGE = IntegerProperty.create("lid_hinge", 0, 3);
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
