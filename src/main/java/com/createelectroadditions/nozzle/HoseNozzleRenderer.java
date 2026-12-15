@@ -3,7 +3,6 @@ package com.createelectroadditions.nozzle;
 import com.createelectroadditions.client.ModPartialModels;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
-import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
@@ -20,7 +19,7 @@ public class HoseNozzleRenderer extends SafeBlockEntityRenderer<HoseNozzleBlockE
     @Override
     protected void renderSafe(HoseNozzleBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer, int light, int overlay) {
-        if (VisualizationManager.supportsVisualization(be.getLevel())) return;
+        if (be.visualized) return;
 
         BlockState state = be.getBlockState();
         float fold = be.getHandlebarFold(partialTicks);

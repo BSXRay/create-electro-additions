@@ -1,7 +1,203 @@
 {
-    "parent":  "create_electro_additions:block/hatch/industrial/base_three_phase",
-    "textures":  {
-                     "0":  "create_electro_additions:block/hatch/industrial/socket_accent",
-                     "particle":  "create_electro_additions:block/hatch/industrial/socket_accent"
-                 }
+   "credit" : "Made with Blockbench",
+   "elements" : [
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#0",
+               "uv" : [
+                  0,
+                  0,
+                  4,
+                  4
+               ]
+            },
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            },
+            "north" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            },
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  0,
+                  0,
+                  4,
+                  4
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            }
+         },
+         "from" : [
+            2.5,
+            0,
+            2.5
+         ],
+         "name" : "plate",
+         "to" : [
+            13.5,
+            1,
+            13.5
+         ]
+      },
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#0",
+               "uv" : [
+                  10,
+                  0,
+                  12,
+                  2
+               ]
+            },
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  10,
+                  0,
+                  12,
+                  2
+               ]
+            },
+            "north" : {
+               "texture" : "#0",
+               "uv" : [
+                  10,
+                  0,
+                  12,
+                  2
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  10,
+                  0,
+                  12,
+                  2
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  10,
+                  0,
+                  12,
+                  2
+               ]
+            }
+         },
+         "from" : [
+            7,
+            0.2,
+            2.3
+         ],
+         "name" : "lamp",
+         "to" : [
+            9,
+            0.8,
+            2.5
+         ]
+      },
+      {
+         "faces" : {
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            },
+            "north" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            },
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  0,
+                  0,
+                  4,
+                  4
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  0,
+                  8,
+                  4
+               ]
+            }
+         },
+         "from" : [
+            4,
+            0,
+            13.5
+         ],
+         "name" : "connection bar",
+         "to" : [
+            11.5,
+            2.5,
+            14.7
+         ]
+      }
+   ],
+   "render_type" : "minecraft:cutout",
+   "texture_size" : [
+      32,
+      32
+   ],
+   "textures" : {
+      "0" : "create_electro_additions:block/hatch/industrial/socket_accent",
+      "particle" : "create_electro_additions:block/hatch/industrial/socket_accent"
+   }
 }

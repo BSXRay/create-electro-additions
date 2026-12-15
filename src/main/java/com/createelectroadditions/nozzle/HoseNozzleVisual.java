@@ -22,6 +22,7 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
 
     public HoseNozzleVisual(VisualizationContext ctx, HoseNozzleBlockEntity be, float partialTick) {
         super(ctx, be, partialTick);
+        be.visualized = true;
         left = instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_LEFT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT);
         right = instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_RIGHT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT);
         animate(partialTick);
@@ -35,7 +36,9 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
 
     @Override
     public void beginFrame(DynamicVisual.Context ctx) {
-        if (blockEntity.isRemoved() || level.getBlockEntity(pos) != blockEntity) {
+        // only a block entity that is really gone takes its handles along. comparing it with what the level holds
+        // at this spot dropped the handles for good whenever a chunk or sub-level was still loading
+        if (blockEntity.isRemoved()) {
             delete();
             return;
         }
@@ -72,6 +75,7 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
 
     @Override
     protected void _delete() {
+        blockEntity.visualized = false;
         left.delete();
         right.delete();
     }

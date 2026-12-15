@@ -32,6 +32,7 @@ public class NozzleSocketVisual extends AbstractBlockEntityVisual<NozzleSocketBl
 
     public NozzleSocketVisual(VisualizationContext ctx, NozzleSocketBlockEntity be, float partialTick) {
         super(ctx, be, partialTick);
+        be.visualized = true;
         build(partialTick);
     }
 
@@ -115,6 +116,7 @@ public class NozzleSocketVisual extends AbstractBlockEntityVisual<NozzleSocketBl
 
     @Override
     protected void _delete() {
+        blockEntity.visualized = false;
         clear();
     }
 }

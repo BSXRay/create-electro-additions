@@ -4,7 +4,6 @@ import com.createelectroadditions.client.ModPartialModels;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
-import dev.engine_room.flywheel.api.visualization.VisualizationManager;
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
@@ -13,7 +12,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.world.level.block.state.BlockState;
 
-// the socket drawn without flywheel, when its instancing is off. otherwise NozzleSocketVisual draws it
+// the socket drawn without flywheel, whenever no NozzleSocketVisual is drawing it
 public class NozzleSocketRenderer extends SafeBlockEntityRenderer<NozzleSocketBlockEntity> {
 
     public NozzleSocketRenderer(BlockEntityRendererProvider.Context context) {
@@ -22,7 +21,7 @@ public class NozzleSocketRenderer extends SafeBlockEntityRenderer<NozzleSocketBl
     @Override
     protected void renderSafe(NozzleSocketBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
                               int light, int overlay) {
-        if (VisualizationManager.supportsVisualization(be.getLevel())) {
+        if (be.visualized) {
             return;
         }
         BlockState state = be.getBlockState();

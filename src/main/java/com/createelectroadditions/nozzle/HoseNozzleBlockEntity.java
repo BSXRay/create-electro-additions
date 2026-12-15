@@ -67,6 +67,10 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
 
     // a loose fluid plug that fluid is pumped out of
     public final com.createelectroadditions.fluid.PlugSpray spray = new com.createelectroadditions.fluid.PlugSpray();
+    // client only: a flywheel visual is drawing this right now. flywheel drops every visual when a shader pack
+    // turns instancing off and rebuilds them only for blocks in ordinary chunks, so a block in a sable sub-level
+    // can be left without one; the plain renderer draws it whenever this is false
+    public volatile boolean visualized;
 
     public HoseNozzleBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);

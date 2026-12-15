@@ -1,7 +1,203 @@
 {
-    "parent":  "create_electro_additions:block/hatch/industrial/lid",
-    "textures":  {
-                     "0":  "create_electro_additions:block/hatch/industrial/socket_accent",
-                     "particle":  "create_electro_additions:block/hatch/industrial/socket_accent"
-                 }
+   "credit" : "Made with Blockbench",
+   "elements" : [
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#0",
+               "uv" : [
+                  0,
+                  8,
+                  4,
+                  12
+               ]
+            },
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "north" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  0,
+                  8,
+                  4,
+                  12
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            }
+         },
+         "from" : [
+            3.4,
+            4,
+            3.4
+         ],
+         "name" : "lid",
+         "to" : [
+            12.6,
+            5,
+            12.6
+         ]
+      },
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "north" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            }
+         },
+         "from" : [
+            6.5,
+            2.6,
+            2.8
+         ],
+         "name" : "lid tab",
+         "to" : [
+            9.5,
+            5,
+            3.4
+         ]
+      },
+      {
+         "faces" : {
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "north" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  4,
+                  8,
+                  8,
+                  12
+               ]
+            }
+         },
+         "from" : [
+            6,
+            5,
+            4.2
+         ],
+         "name" : "lid grip",
+         "to" : [
+            10,
+            5.5,
+            4.8
+         ]
+      }
+   ],
+   "render_type" : "minecraft:cutout",
+   "texture_size" : [
+      32,
+      32
+   ],
+   "textures" : {
+      "0" : "create_electro_additions:block/hatch/industrial/socket_accent",
+      "particle" : "create_electro_additions:block/hatch/industrial/socket_accent"
+   }
 }

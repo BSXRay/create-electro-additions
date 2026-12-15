@@ -71,6 +71,10 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     // the dye a hose connector's accent parts are coloured in, null while they keep their own blue
     @Nullable
     public net.minecraft.world.item.DyeColor accent;
+    // client only: a flywheel visual is drawing this right now. flywheel drops every visual when a shader pack
+    // turns instancing off and rebuilds them only for blocks in ordinary chunks, so a block in a sable sub-level
+    // can be left without one; the plain renderer draws it whenever this is false
+    public volatile boolean visualized;
 
     public boolean isOpen() {
         return getBlockState().getValue(NozzleSocketBlock.OPEN);
