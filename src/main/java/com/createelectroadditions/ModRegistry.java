@@ -83,6 +83,25 @@ public final class ModRegistry {
             ? BLOCKS.register("industrial_nozzle_socket_three_phase_data", () -> new NozzleSocketBlock(metallic(), SocketKind.THREE_PHASE_DATA)) : null;
     public static final DeferredHolder<Item, BlockItem> NOZZLE_SOCKET_THREE_PHASE_DATA_ITEM =
             NOZZLE_SOCKET_THREE_PHASE_DATA == null ? null : ITEMS.registerSimpleBlockItem(NOZZLE_SOCKET_THREE_PHASE_DATA);
+    // --- fluid hose: the same plugs and sockets, carrying fluid instead of current ---
+
+    public static final DeferredHolder<Block, com.createelectroadditions.nozzle.FluidNozzleBlock> FLUID_NOZZLE =
+            BLOCKS.register("fluid_nozzle", () -> new com.createelectroadditions.nozzle.FluidNozzleBlock(metallic()));
+    public static final DeferredHolder<Item, BlockItem> FLUID_NOZZLE_ITEM =
+            ITEMS.registerSimpleBlockItem(FLUID_NOZZLE);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HoseNozzleBlockEntity>> FLUID_NOZZLE_BE =
+            BLOCK_ENTITIES.register("fluid_nozzle", () -> BlockEntityType.Builder.of(
+                    (pos, state) -> new HoseNozzleBlockEntity(ModRegistry.FLUID_NOZZLE_BE.get(), pos, state),
+                    FLUID_NOZZLE.get()).build(null));
+    // where a fluid hose plugs in: pumped into and drawn from, and fills the block behind it
+    public static final DeferredHolder<Block, NozzleSocketBlock> HOSE_CONNECTOR =
+            BLOCKS.register("hose_connector", () -> new NozzleSocketBlock(metallic(), SocketKind.FLUID));
+    public static final DeferredHolder<Item, BlockItem> HOSE_CONNECTOR_ITEM =
+            ITEMS.registerSimpleBlockItem(HOSE_CONNECTOR);
+    // hung between two fluid plugs like the wire between two plugs
+    public static final DeferredHolder<Item, Item> FLUID_HOSE =
+            ITEMS.registerSimpleItem("fluid_hose");
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NozzleSocketBlockEntity>> NOZZLE_SOCKET_BE =
             BLOCK_ENTITIES.register("nozzle_socket", () -> BlockEntityType.Builder.of(
                     (pos, state) -> new NozzleSocketBlockEntity(ModRegistry.NOZZLE_SOCKET_BE.get(), pos, state),
@@ -90,9 +109,9 @@ public final class ModRegistry {
 
     private static Block[] socketBlocks() {
         return NOZZLE_SOCKET_DATA == null
-                ? new Block[] {NOZZLE_SOCKET.get(), NOZZLE_SOCKET_THREE_PHASE.get()}
+                ? new Block[] {NOZZLE_SOCKET.get(), NOZZLE_SOCKET_THREE_PHASE.get(), HOSE_CONNECTOR.get()}
                 : new Block[] {NOZZLE_SOCKET.get(), NOZZLE_SOCKET_THREE_PHASE.get(), NOZZLE_SOCKET_DATA.get(),
-                        NOZZLE_SOCKET_THREE_PHASE_DATA.get()};
+                        NOZZLE_SOCKET_THREE_PHASE_DATA.get(), HOSE_CONNECTOR.get()};
     }
 
     // electro energetics device behind the socket's two copper wire nodes
@@ -159,6 +178,9 @@ public final class ModRegistry {
                             output.accept(NOZZLE_SOCKET_THREE_PHASE_DATA_ITEM.get());
                         }
                         output.accept(HOSE_NOZZLE_ITEM.get());
+                        output.accept(HOSE_CONNECTOR_ITEM.get());
+                        output.accept(FLUID_NOZZLE_ITEM.get());
+                        output.accept(FLUID_HOSE.get());
                     })
                     .build());
 

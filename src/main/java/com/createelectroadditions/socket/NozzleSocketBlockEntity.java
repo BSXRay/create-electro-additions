@@ -43,6 +43,35 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
     }
 
+    public boolean isFluid() {
+        return getBlockState().getBlock() instanceof NozzleSocketBlock socket && socket.kind().fluid();
+    }
+
+    private float tilt() {
+        return getBlockState().getBlock() instanceof NozzleSocketBlock socket ? socket.kind().tilt() : NozzleSocketBlock.TILT_DEGREES;
+    }
+
+    // the plug sitting in this socket, null when none is
+    @Nullable
+    public HoseNozzleBlockEntity dockedNozzle() {
+        return docked && dockedNozzle != null && !dockedNozzle.isRemoved() ? dockedNozzle : null;
+    }
+
+    // fluid that came through the hose and the block behind couldn't take: it waits here for a pump to draw it off, and goes
+    // into the block behind as soon as it can
+    public final net.neoforged.neoforge.fluids.capability.templates.FluidTank buffer =
+            new net.neoforged.neoforge.fluids.capability.templates.FluidTank(BUFFER_CAPACITY) {
+                @Override
+                protected void onContentsChanged() {
+                    setChanged();
+                }
+            };
+    public static final int BUFFER_CAPACITY = 1000;
+
+    // the dye a hose connector's accent parts are coloured in, null while they keep their own blue
+    @Nullable
+    public net.minecraft.world.item.DyeColor accent;
+
     public boolean isOpen() {
         return getBlockState().getValue(NozzleSocketBlock.OPEN);
     }
@@ -60,6 +89,9 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
             return;
         }
         DockPolling.maybeUndock(docked, dockedNozzle, n -> !n.isRemoved() && n.isDocked(), this::onUndocked);
+        if (isFluid() && !buffer.isEmpty()) {
+            com.createelectroadditions.fluid.HoseFluidPassage.emptyBuffer(this);
+        }
         boolean powered = level.hasNeighborSignal(worldPosition);
         if (powered != getBlockState().getValue(NozzleSocketBlock.POWERED)) {
             level.setBlock(worldPosition, getBlockState().setValue(NozzleSocketBlock.POWERED, powered),
@@ -78,7 +110,8 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
         Vec3 anchor = dockAnchorLocal();
         DockPolling.poll(this, NozzleDockService.all(),
                 nozzle -> !nozzle.isRemoved() && !nozzle.isDocked() && nozzle.canRedock(level.getGameTime())
-                        && !com.createelectroadditions.dock.PlugCoupling.isPartner(nozzle),
+                        && !com.createelectroadditions.dock.PlugCoupling.isPartner(nozzle)
+                        && nozzle.isFluid() == isFluid(),
                 nozzle -> Sable.HELPER.getContaining(nozzle),
                 HoseNozzleBlockEntity::worldCenter,
                 (nozzle, sub) -> {
@@ -105,7 +138,7 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     private Vec3 dockAnchorLocal() {
         BlockState state = getBlockState();
         return Vec3.atCenterOf(worldPosition).add(NozzleSocketBlock.mouth(
-                state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE)));
+                state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE), tilt()));
     }
 
     @Override
@@ -116,7 +149,7 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     @Override
     public Quaterniond getDockOrientation() {
         BlockState state = getBlockState();
-        Vec3 out = NozzleSocketBlock.mouthAxis(state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE));
+        Vec3 out = NozzleSocketBlock.mouthAxis(state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE), tilt());
         return new Quaterniond().rotationTo(0.0, 1.0, 0.0, out.x, out.y, out.z);
     }
 
@@ -163,11 +196,22 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
         tag.putBoolean("Docked", docked);
+        if (accent != null) {
+            tag.putInt("Accent", accent.getId());
+        }
+        if (!buffer.isEmpty()) {
+            tag.put("Buffer", buffer.writeToNBT(registries, new CompoundTag()));
+        }
     }
 
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
         docked = tag.getBoolean("Docked");
+        accent = tag.contains("Accent") ? net.minecraft.world.item.DyeColor.byId(tag.getInt("Accent")) : null;
+        buffer.setFluid(net.neoforged.neoforge.fluids.FluidStack.EMPTY);
+        if (tag.contains("Buffer")) {
+            buffer.readFromNBT(registries, tag.getCompound("Buffer"));
+        }
     }
 }

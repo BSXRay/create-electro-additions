@@ -35,7 +35,7 @@ public record CableLinkPacket(UUID subLevelUUID, BlockPos nozzleLocalPos) implem
     public static void handle(CableLinkPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player) || player.isSpectator()
-                    || !NozzleCables.isWire(player.getMainHandItem())) {
+                    || !NozzleCables.isLink(player.getMainHandItem())) {
                 return;
             }
             Vec3 world = Sable.HELPER.projectOutOfSubLevel(player.level(), Vec3.atCenterOf(packet.nozzleLocalPos()));

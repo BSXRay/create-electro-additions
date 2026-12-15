@@ -86,6 +86,8 @@ public final class ClientCables {
         public UUID subB;
         public BlockPos posB;
         public float heat;
+        public int color = -1;
+        public List<com.createelectroadditions.cable.CableTag> tags = List.of();
         // the newest points near each plug in that plug's own space, see CablePointsPacket
         public List<Vector3d> localA = List.of();
         public List<Vector3d> localB = List.of();
@@ -223,6 +225,8 @@ public final class ClientCables {
         cable.subB = packet.subB();
         cable.posB = packet.posB();
         cable.heat = packet.heat();
+        cable.color = packet.color();
+        cable.tags = packet.tags();
         cable.localA = packet.localA();
         cable.localB = packet.localB();
         cable.accept(packet.interpolationTick(), packet.points(), packet.firstId());

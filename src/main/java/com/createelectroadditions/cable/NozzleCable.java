@@ -25,6 +25,11 @@ public final class NozzleCable {
     public double length;
     // set once both conductors exist in electro energetics, losing them afterwards means the wire burned through
     public boolean electrified;
+    // a fluid hose between two fluid plugs, no conductors
+    public boolean fluid;
+    // a dye colour id, -1 while undyed, and the name tags clipped onto it
+    public int color = -1;
+    public final List<CableTag> tags = new ArrayList<>();
     // laid out by hand: the length it was left with, kept as long as the plugs stay about this far apart
     public double laidLength = -1.0;
     public double laidDistance;
@@ -73,6 +78,20 @@ public final class NozzleCable {
         tag.putLong("PosB", posB.asLong());
         tag.putDouble("Length", length);
         tag.putBoolean("Electrified", electrified);
+        tag.putBoolean("Fluid", fluid);
+        if (color >= 0) {
+            tag.putInt("Color", color);
+        }
+        if (!tags.isEmpty()) {
+            ListTag named = new ListTag();
+            for (CableTag t : tags) {
+                CompoundTag entry = new CompoundTag();
+                entry.putFloat("At", t.at());
+                entry.putString("Name", t.name());
+                named.add(entry);
+            }
+            tag.put("Tags", named);
+        }
         if (laidLength > 0) {
             tag.putDouble("LaidLength", laidLength);
             tag.putDouble("LaidDistance", laidDistance);
@@ -96,6 +115,12 @@ public final class NozzleCable {
         NozzleCable cable = new NozzleCable(tag.getUUID("Id"), tag.getUUID("SubA"), BlockPos.of(tag.getLong("PosA")),
                 tag.getUUID("SubB"), BlockPos.of(tag.getLong("PosB")), tag.getDouble("Length"));
         cable.electrified = tag.getBoolean("Electrified");
+        cable.fluid = tag.getBoolean("Fluid");
+        cable.color = tag.contains("Color") ? tag.getInt("Color") : -1;
+        for (Tag t : tag.getList("Tags", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) t;
+            cable.tags.add(new CableTag(entry.getFloat("At"), entry.getString("Name")));
+        }
         cable.laidLength = tag.contains("LaidLength") ? tag.getDouble("LaidLength") : -1.0;
         cable.laidDistance = tag.getDouble("LaidDistance");
         for (long m : tag.getLongArray("Mounts")) {

@@ -1,0 +1,388 @@
+{
+    "parent":  "minecraft:block/block",
+    "render_type":  "minecraft:cutout",
+    "texture_size":  [
+                         32,
+                         32
+                     ],
+    "textures":  {
+                     "0":  "create_electro_additions:block/hose/winch/nozzle_accent",
+                     "particle":  "create_electro_additions:block/hose/winch/nozzle_accent"
+                 },
+    "elements":  [
+                     {
+                         "from":  [
+                                      4.5,
+                                      0,
+                                      4.5
+                                  ],
+                         "to":  [
+                                    11.5,
+                                    7,
+                                    11.5
+                                ],
+                         "rotation":  {
+                                          "angle":  0,
+                                          "axis":  "y",
+                                          "origin":  [
+                                                         6.5,
+                                                         0,
+                                                         7.5
+                                                     ]
+                                      },
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                4,
+                                                                4.5,
+                                                                7.5,
+                                                                8
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               4,
+                                                               4.5,
+                                                               7.5,
+                                                               8
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                4,
+                                                                4.5,
+                                                                7.5,
+                                                                8
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               4,
+                                                               4.5,
+                                                               7.5,
+                                                               8
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             7.5,
+                                                             12,
+                                                             4,
+                                                             8.5
+                                                         ],
+                                                  "texture":  "#0",
+                                                  "tintindex":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               7.5,
+                                                               12,
+                                                               4,
+                                                               15.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                }
+                                   }
+                     },
+                     {
+                         "from":  [
+                                      5.5,
+                                      7,
+                                      5.5
+                                  ],
+                         "to":  [
+                                    10.5,
+                                    9,
+                                    10.5
+                                ],
+                         "rotation":  {
+                                          "angle":  0,
+                                          "axis":  "y",
+                                          "origin":  [
+                                                         8.5,
+                                                         7,
+                                                         5.5
+                                                     ]
+                                      },
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                7.5,
+                                                                12,
+                                                                10,
+                                                                13
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               7.5,
+                                                               12,
+                                                               10,
+                                                               13
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                7.5,
+                                                                12,
+                                                                10,
+                                                                13
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               7.5,
+                                                               12,
+                                                               10,
+                                                               13
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             7.5,
+                                                             13,
+                                                             10,
+                                                             15.5
+                                                         ],
+                                                  "texture":  "#0",
+                                                  "tintindex":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               7.5,
+                                                               13,
+                                                               10,
+                                                               15.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                }
+                                   }
+                     },
+                     {
+                         "from":  [
+                                      7,
+                                      3,
+                                      11
+                                  ],
+                         "to":  [
+                                    9,
+                                    5,
+                                    12
+                                ],
+                         "rotation":  {
+                                          "angle":  0,
+                                          "axis":  "y",
+                                          "origin":  [
+                                                         7,
+                                                         3,
+                                                         10
+                                                     ]
+                                      },
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                10.0,
+                                                                8.5,
+                                                                11.0,
+                                                                9.5
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               10.5,
+                                                               8.5,
+                                                               11.0,
+                                                               9.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                10.0,
+                                                                8.5,
+                                                                11.0,
+                                                                9.5
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               10.0,
+                                                               8.5,
+                                                               10.5,
+                                                               9.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             10.0,
+                                                             8.5,
+                                                             11.0,
+                                                             9
+                                                         ],
+                                                  "texture":  "#0",
+                                                  "tintindex":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               10.0,
+                                                               9,
+                                                               11.0,
+                                                               9.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                }
+                                   }
+                     },
+                     {
+                         "from":  [
+                                      7,
+                                      3,
+                                      4
+                                  ],
+                         "to":  [
+                                    9,
+                                    5,
+                                    5
+                                ],
+                         "rotation":  {
+                                          "angle":  0,
+                                          "axis":  "y",
+                                          "origin":  [
+                                                         7,
+                                                         3,
+                                                         6
+                                                     ]
+                                      },
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                11.0,
+                                                                8.5,
+                                                                10.0,
+                                                                9.5
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               11.0,
+                                                               8.5,
+                                                               10.5,
+                                                               9.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                11.0,
+                                                                8.5,
+                                                                10.0,
+                                                                9.5
+                                                            ],
+                                                     "texture":  "#0",
+                                                     "tintindex":  0
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               10.5,
+                                                               8.5,
+                                                               10.0,
+                                                               9.5
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             10.0,
+                                                             9,
+                                                             11.0,
+                                                             8.5
+                                                         ],
+                                                  "texture":  "#0",
+                                                  "tintindex":  0
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               10.0,
+                                                               9.5,
+                                                               11.0,
+                                                               9
+                                                           ],
+                                                    "texture":  "#0",
+                                                    "tintindex":  0
+                                                }
+                                   }
+                     }
+                 ],
+    "groups":  [
+                   {
+                       "name":  "group",
+                       "origin":  [
+                                      7,
+                                      0,
+                                      7
+                                  ],
+                       "scope":  0,
+                       "color":  0,
+                       "children":  [
+                                        {
+                                            "name":  "nozzlehead",
+                                            "origin":  [
+                                                           7,
+                                                           0,
+                                                           7
+                                                       ],
+                                            "scope":  0,
+                                            "color":  0,
+                                            "children":  [
+                                                             0,
+                                                             1
+                                                         ]
+                                        },
+                                        {
+                                            "name":  "redstonebulbs",
+                                            "origin":  [
+                                                           7,
+                                                           3,
+                                                           4
+                                                       ],
+                                            "scope":  0,
+                                            "color":  0,
+                                            "children":  [
+                                                             2,
+                                                             3
+                                                         ]
+                                        }
+                                    ]
+                   }
+               ]
+}

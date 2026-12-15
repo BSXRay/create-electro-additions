@@ -35,6 +35,13 @@ public class CreateElectroAdditionsClient {
         modBus.addListener(CreateElectroAdditionsClient::onRegisterRenderers);
         modBus.addListener(CreateElectroAdditionsClient::onRegisterKeyMappings);
         modBus.addListener(CreateElectroAdditionsClient::onRegisterGuiLayers);
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) -> event.register(
+                // a dyed plug's accent parts take the dye colour
+                (state, level, pos, tint) -> {
+                    int color = state.hasProperty(com.createelectroadditions.nozzle.HoseNozzleBlock.COLOR)
+                            ? state.getValue(com.createelectroadditions.nozzle.HoseNozzleBlock.COLOR) : 0;
+                    return color == 0 ? -1 : 0xFF000000 | net.minecraft.world.item.DyeColor.byId(color - 1).getTextureDiffuseColor();
+                }, ModRegistry.HOSE_NOZZLE.get(), ModRegistry.FLUID_NOZZLE.get()));
 
         NeoForge.EVENT_BUS.addListener(CreateElectroAdditionsClient::onClientTick);
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> ClientCables.tick());
@@ -52,10 +59,15 @@ public class CreateElectroAdditionsClient {
                 .builder(ModRegistry.HOSE_NOZZLE_BE.get())
                 .factory(HoseNozzleVisual::new)
                 .apply());
+        event.enqueueWork(() -> SimpleBlockEntityVisualizer
+                .builder(ModRegistry.FLUID_NOZZLE_BE.get())
+                .factory(HoseNozzleVisual::new)
+                .apply());
     }
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModRegistry.HOSE_NOZZLE_BE.get(), HoseNozzleRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.FLUID_NOZZLE_BE.get(), HoseNozzleRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.NOZZLE_SOCKET_BE.get(), NozzleSocketRenderer::new);
     }
 
@@ -66,6 +78,8 @@ public class CreateElectroAdditionsClient {
     private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
         event.registerAbove(VanillaGuiLayers.CROSSHAIR, CreateElectroAdditions.id("grab_crosshair"),
                 GrabCrosshair.OVERLAY);
+        event.registerAbove(VanillaGuiLayers.CROSSHAIR, CreateElectroAdditions.id("cable_tags"),
+                com.createelectroadditions.client.CableTags.OVERLAY);
     }
 
     private static void onClientTick(ClientTickEvent.Pre event) {

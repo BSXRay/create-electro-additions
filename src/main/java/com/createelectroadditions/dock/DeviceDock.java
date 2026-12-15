@@ -118,7 +118,8 @@ public final class DeviceDock implements IDockable {
         }
         long now = level.getGameTime();
         for (HoseNozzleBlockEntity nozzle : List.copyOf(NozzleDockService.all())) {
-            if (nozzle.getLevel() != level || nozzle.isRemoved() || nozzle.isDocked() || !nozzle.canRedock(now) || PlugCoupling.isPartner(nozzle)) {
+            if (nozzle.getLevel() != level || nozzle.isRemoved() || nozzle.isDocked() || !nozzle.canRedock(now) || PlugCoupling.isPartner(nozzle)
+                    || nozzle.isFluid()) {
                 continue;
             }
             SubLevel sub = Sable.HELPER.getContaining(nozzle);

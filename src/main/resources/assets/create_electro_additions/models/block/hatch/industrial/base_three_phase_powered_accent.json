@@ -1,0 +1,7 @@
+{
+    "parent":  "create_electro_additions:block/hatch/industrial/base_three_phase_powered",
+    "textures":  {
+                     "0":  "create_electro_additions:block/hatch/industrial/socket_accent",
+                     "particle":  "create_electro_additions:block/hatch/industrial/socket_accent"
+                 }
+}

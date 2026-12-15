@@ -35,6 +35,9 @@ public final class CableTooltip {
         if (NozzleCables.isWire(event.getItemStack())) {
             event.getToolTip().add(1, Component.translatable("create_electro_additions.cable.tooltip")
                     .withStyle(ChatFormatting.GRAY));
+        } else if (NozzleCables.isHose(event.getItemStack())) {
+            event.getToolTip().add(1, Component.translatable("create_electro_additions.hose.tooltip")
+                    .withStyle(ChatFormatting.GRAY));
         }
     }
 }

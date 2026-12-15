@@ -22,8 +22,8 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
 
     public HoseNozzleVisual(VisualizationContext ctx, HoseNozzleBlockEntity be, float partialTick) {
         super(ctx, be, partialTick);
-        left = instance(ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT);
-        right = instance(ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT);
+        left = instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_LEFT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT);
+        right = instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_RIGHT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT);
         animate(partialTick);
     }
 

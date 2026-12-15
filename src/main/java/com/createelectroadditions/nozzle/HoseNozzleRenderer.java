@@ -24,9 +24,10 @@ public class HoseNozzleRenderer extends SafeBlockEntityRenderer<HoseNozzleBlockE
 
         BlockState state = be.getBlockState();
         float fold = be.getHandlebarFold(partialTicks);
-        bar(ms, buffer, state, light, ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT,
+        boolean fluid = be.isFluid();
+        bar(ms, buffer, state, light, fluid ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_LEFT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT,
                 HoseNozzleHandlebars.LEFT_PIVOT_X, -HoseNozzleHandlebars.RETRACT_DEGREES * fold);
-        bar(ms, buffer, state, light, ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT,
+        bar(ms, buffer, state, light, fluid ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_RIGHT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT,
                 HoseNozzleHandlebars.RIGHT_PIVOT_X, HoseNozzleHandlebars.RETRACT_DEGREES * fold);
     }
 

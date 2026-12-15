@@ -13,5 +13,12 @@
   "create_electro_additions.cable.removed": "Wire removed",
   "create_electro_additions.cable.occupied": "This plug already has a wire, sneak and click to remove it",
   "create_electro_additions.cable.too_far": "The plugs are too far apart",
-  "create_electro_additions.cable.tooltip": "Right click two plugs to hang a wire between them"
+  "create_electro_additions.cable.tooltip": "Right click two plugs to hang a wire between them",
+  "block.create_electro_additions.fluid_nozzle": "Fluid Plug",
+  "block.create_electro_additions.hose_connector": "Hose Connector",
+  "item.create_electro_additions.fluid_hose": "Fluid Hose",
+  "create_electro_additions.hose.tooltip": "Right click two fluid plugs to hang a hose between them. Fluid pumped into a hose connector comes out behind the connector at the other end",
+  "create_electro_additions.hose.needs_hose": "Fluid plugs take a fluid hose",
+  "create_electro_additions.hose.needs_wire": "Plugs take heavily insulated wire",
+  "create_electro_additions.hose.mismatch": "A fluid plug can only be connected to another fluid plug"
 }

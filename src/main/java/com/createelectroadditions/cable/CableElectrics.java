@@ -202,7 +202,7 @@ public final class CableElectrics {
         WireType plain = ModRegistry.NOZZLE_CONTACT_WIRE.get();
         WireType dataContact = ModRegistry.NOZZLE_DATA_CONTACT_WIRE.get();
         for (HoseNozzleBlockEntity nozzle : List.copyOf(NozzleDockService.all())) {
-            if (nozzle.getLevel() != level || nozzle.isRemoved()) {
+            if (nozzle.getLevel() != level || nozzle.isRemoved() || nozzle.isFluid()) {
                 continue;
             }
             BlockPos nozzlePos = nozzle.getBlockPos();

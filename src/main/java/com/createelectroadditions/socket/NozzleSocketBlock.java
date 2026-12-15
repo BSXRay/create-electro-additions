@@ -147,9 +147,9 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     private static final double PLUG_MIDDLE_Y = 3.0 + 8.0;
 
     // where the plug's middle sits, from the block's middle, in blocks
-    public static Vec3 mouth(Direction facing, int hinge) {
+    public static Vec3 mouth(Direction facing, int hinge, float tilt) {
         double[] v = {0.0, PLUG_MIDDLE_Y - TILT_PIVOT_Y, 0.0};
-        rotateX(v, -TILT_DEGREES);
+        rotateX(v, -tilt);
         v[1] += TILT_PIVOT_Y - 8.0;
         for (int i = 0; i < 3; i++) {
             v[i] /= 16.0;
@@ -159,9 +159,9 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     }
 
     // the way the plug goes in, out of the mouth
-    public static Vec3 mouthAxis(Direction facing, int hinge) {
+    public static Vec3 mouthAxis(Direction facing, int hinge, float tilt) {
         double[] v = {0.0, 1.0, 0.0};
-        rotateX(v, -TILT_DEGREES);
+        rotateX(v, -tilt);
         place(v, facing, hinge);
         return new Vec3(v[0], v[1], v[2]);
     }
@@ -244,6 +244,20 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        // a dye colours the socket's red parts, the hose connector's blue ones
+        if (stack.getItem() instanceof net.minecraft.world.item.DyeItem dye
+                && level.getBlockEntity(pos) instanceof NozzleSocketBlockEntity socket) {
+            if (socket.accent == dye.getDyeColor()) {
+                return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+            }
+            if (!level.isClientSide) {
+                socket.accent = dye.getDyeColor();
+                socket.notifyUpdate();
+                stack.consume(1, player);
+                level.playSound(null, pos, SoundEvents.DYE_USE, SoundSource.BLOCKS, 1.0f, 1.0f);
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         // electro energetics items (wire spools and the like) and the computercraft addon's data cable spool work on the
         // wire pins, so the lid must not eat the click
         String namespace = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();

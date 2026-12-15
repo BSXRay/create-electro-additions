@@ -124,13 +124,36 @@ public final class GrabClientHandler {
                 return;
             }
         }
-        if (NozzleCables.isWire(player.getMainHandItem()) && linkCable(mc, player)) {
+        if (NozzleCables.isLink(player.getMainHandItem()) && linkCable(mc, player)) {
             event.setCanceled(true);
             event.setSwingHand(true);
             return;
         }
+        // a dye colours the wire or hose aimed at, a named name tag names it
+        if (decorates(player.getMainHandItem())) {
+            CableClampTargeting.Pick aimed = CableClampTargeting.pick(mc, player);
+            if (aimed != null && aimed.cable().id != null) {
+                PacketDistributor.sendToServer(new com.createelectroadditions.network.CableDecoratePacket(
+                        aimed.cable().id, aimed.index(), false));
+                event.setCanceled(true);
+                event.setSwingHand(true);
+                return;
+            }
+        }
         if (!player.getMainHandItem().isEmpty() || !player.getOffhandItem().isEmpty()) {
             return;
+        }
+        // sneaking with an empty hand takes the name tag looked at off its wire
+        if (player.isShiftKeyDown()) {
+            CableTags.Hovered tag = CableTags.hovered(mc);
+            CableClampTargeting.Pick at = tag == null ? null : CableClampTargeting.pick(mc, player);
+            if (at != null && at.cable().id != null) {
+                PacketDistributor.sendToServer(new com.createelectroadditions.network.CableDecoratePacket(
+                        at.cable().id, at.index(), true));
+                event.setCanceled(true);
+                event.setSwingHand(true);
+                return;
+            }
         }
         // the wire itself can be taken in hand too, to lift it or lay it somewhere else
         CableClampTargeting.Pick pick = CableClampTargeting.pick(mc, player);
@@ -175,6 +198,12 @@ public final class GrabClientHandler {
             sendUpdate();
         }
         event.setCanceled(true);
+    }
+
+    private static boolean decorates(net.minecraft.world.item.ItemStack stack) {
+        return stack.getItem() instanceof net.minecraft.world.item.DyeItem
+                || stack.is(net.minecraft.world.item.Items.NAME_TAG)
+                && stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
     }
 
     // the rope connector the player looks at, if any

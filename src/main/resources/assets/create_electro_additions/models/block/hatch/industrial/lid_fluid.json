@@ -1,0 +1,7 @@
+{
+    "parent":  "create_electro_additions:block/hatch/industrial/lid",
+    "textures":  {
+                     "0":  "create_electro_additions:block/hatch/industrial/fluid_socket",
+                     "particle":  "create_electro_additions:block/hatch/industrial/fluid_socket"
+                 }
+}

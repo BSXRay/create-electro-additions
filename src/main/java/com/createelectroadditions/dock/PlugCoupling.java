@@ -192,7 +192,7 @@ public final class PlugCoupling implements IDockable {
             Vec3 center = nozzle.worldCenter(sub);
             Vector3d down = sub.logicalPose().orientation().transform(new Vector3d(0.0, -1.0, 0.0));
             for (HoseNozzleBlockEntity other : all) {
-                if (other == nozzle || !loose(level, other)) {
+                if (other == nozzle || !loose(level, other) || other.isFluid() != nozzle.isFluid()) {
                     continue;
                 }
                 SubLevel otherSub = Sable.HELPER.getContaining(other);

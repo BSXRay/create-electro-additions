@@ -48,15 +48,38 @@ public class HoseNozzleBlock extends Block
 
     public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+    // the dye its red parts are coloured in: 0 while undyed, else the dye colour id + 1
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty COLOR =
+            net.minecraft.world.level.block.state.properties.IntegerProperty.create("color", 0, 16);
 
     public HoseNozzleBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(POWERED, false).setValue(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(POWERED, false).setValue(WATERLOGGED, false).setValue(COLOR, 0));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(POWERED, WATERLOGGED);
+        builder.add(POWERED, WATERLOGGED, COLOR);
+    }
+
+    // a dye colours the plug's red parts
+    @Override
+    protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+            net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand,
+            net.minecraft.world.phys.BlockHitResult hit) {
+        if (!(stack.getItem() instanceof net.minecraft.world.item.DyeItem dye)) {
+            return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        }
+        int color = dye.getDyeColor().getId() + 1;
+        if (state.getValue(COLOR) == color) {
+            return net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (!level.isClientSide) {
+            level.setBlock(pos, state.setValue(COLOR, color), Block.UPDATE_ALL);
+            stack.consume(1, player);
+            level.playSound(null, pos, net.minecraft.sounds.SoundEvents.DYE_USE, net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, 1.0f);
+        }
+        return net.minecraft.world.ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override

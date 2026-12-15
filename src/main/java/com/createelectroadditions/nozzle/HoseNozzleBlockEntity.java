@@ -65,6 +65,9 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     private float handlebarFold;
     private float lastHandlebarFold;
 
+    // a loose fluid plug that fluid is pumped out of
+    public final com.createelectroadditions.fluid.PlugSpray spray = new com.createelectroadditions.fluid.PlugSpray();
+
     public HoseNozzleBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
     }
@@ -76,8 +79,9 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     @Override
     public void tick() {
         super.tick();
-        if (level instanceof ServerLevel) {
+        if (level instanceof ServerLevel server) {
             tickGrabSync();
+            spray.tick(server, this);
         } else if (level != null && level.isClientSide) {
             tickHandlebars();
         }
@@ -155,6 +159,11 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         return grabbers;
     }
 
+    // a fluid plug carries fluid instead of current, see FluidNozzleBlock
+    public boolean isFluid() {
+        return getBlockState().getBlock() instanceof FluidNozzleBlock;
+    }
+
     public boolean isDocked() {
         return dockedTarget != null;
     }
@@ -192,7 +201,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         dockCaptured = false;
         undockSafety = UNDOCK_SAFETY_TICKS;
         if (level != null) {
-            NozzleDockSounds.docked(level, worldPosition);
+            NozzleDockSounds.docked(level, worldPosition, isFluid());
         }
         setChanged();
     }
@@ -213,7 +222,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         }
         hatchSubLevelId = null;
         if (level != null) {
-            NozzleDockSounds.undocked(level, worldPosition);
+            NozzleDockSounds.undocked(level, worldPosition, isFluid());
         }
         redockReadyTick = gameTime + REDOCK_COOLDOWN_TICKS;
         setChanged();
@@ -243,6 +252,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
             maintainDockConstraint(subLevel);
             return;
         }
+        spray.push(subLevel, handle, timeStep);
         driveGrabs(subLevel, level);
     }
 

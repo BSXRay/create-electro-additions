@@ -28,6 +28,7 @@ public class CreateElectroAdditions {
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, ModConfig.SPEC);
         ModRegistry.register(modBus);
         modBus.addListener(CreateElectroAdditions::registerPackets);
+        modBus.addListener(com.createelectroadditions.fluid.FluidHoses::registerCapabilities);
         NeoForge.EVENT_BUS.addListener(NozzleCables::onServerTick);
         SableEventPlatform.INSTANCE.onPhysicsTick(NozzleCables::onPhysicsTick);
         SableEventPlatform.INSTANCE.onSubLevelContainerReady((level, container) -> {
@@ -50,6 +51,7 @@ public class CreateElectroAdditions {
         r.playToServer(com.createelectroadditions.network.PlugUncouplePacket.TYPE, com.createelectroadditions.network.PlugUncouplePacket.STREAM_CODEC, com.createelectroadditions.network.PlugUncouplePacket::handle);
         r.playToServer(CableLinkPacket.TYPE, CableLinkPacket.STREAM_CODEC, CableLinkPacket::handle);
         r.playToServer(com.createelectroadditions.network.CableHoldPacket.TYPE, com.createelectroadditions.network.CableHoldPacket.STREAM_CODEC, com.createelectroadditions.network.CableHoldPacket::handle);
+        r.playToServer(com.createelectroadditions.network.CableDecoratePacket.TYPE, com.createelectroadditions.network.CableDecoratePacket.STREAM_CODEC, com.createelectroadditions.network.CableDecoratePacket::handle);
         r.playToServer(com.createelectroadditions.network.CableMountPacket.TYPE, com.createelectroadditions.network.CableMountPacket.STREAM_CODEC, com.createelectroadditions.network.CableMountPacket::handle);
         r.playToClient(CablePointsPacket.TYPE, CablePointsPacket.STREAM_CODEC, CablePointsPacket::handle);
         r.playToClient(com.createelectroadditions.network.CableDebugPacket.TYPE, com.createelectroadditions.network.CableDebugPacket.STREAM_CODEC, com.createelectroadditions.network.CableDebugPacket::handle);

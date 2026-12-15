@@ -3,6 +3,8 @@
     "create_electro_additions:hose_nozzle",
     "create_electro_additions:industrial_nozzle_socket",
     "create_electro_additions:industrial_nozzle_socket_three_phase",
+    "create_electro_additions:hose_connector",
+    "create_electro_additions:fluid_nozzle",
     { "id": "create_electro_additions:industrial_nozzle_socket_data", "required": false },
     { "id": "create_electro_additions:industrial_nozzle_socket_three_phase_data", "required": false }
   ]

@@ -1,0 +1,108 @@
+{
+  "credit": "Paper label for 3x3 cable and thick CEE wire, from peripheral_cable_segment.bbmodel by Lex.",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "0": "create_electro_additions:block/cable/name_tag",
+    "particle": "create_electro_additions:block/cable/name_tag"
+  },
+  "elements": [
+    {
+      "name": "band",
+      "from": [
+        -1.6,
+        -1.6,
+        -1
+      ],
+      "to": [
+        1.6,
+        1.6,
+        1
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            9.5,
+            1.5,
+            8.0,
+            2.5
+          ],
+          "texture": "#0",
+          "rotation": 90
+        },
+        "west": {
+          "uv": [
+            9.5,
+            1.5,
+            8.0,
+            2.5
+          ],
+          "texture": "#0",
+          "rotation": 270
+        },
+        "up": {
+          "uv": [
+            8.0,
+            1.5,
+            9.5,
+            2.5
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            1.5,
+            9.5,
+            2.5
+          ],
+          "texture": "#0",
+          "rotation": 180
+        }
+      }
+    },
+    {
+      "name": "tag",
+      "from": [
+        2.25,
+        0,
+        -1
+      ],
+      "to": [
+        6.25,
+        0,
+        1
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            8.0,
+            2.5,
+            9.0,
+            4.5
+          ],
+          "texture": "#0",
+          "rotation": 90
+        },
+        "down": {
+          "uv": [
+            9.0,
+            2.5,
+            8.0,
+            4.5
+          ],
+          "texture": "#0",
+          "rotation": 90
+        }
+      },
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

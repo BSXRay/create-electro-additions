@@ -1,5 +1,6 @@
 package com.createelectroadditions.client;
 
+import com.createelectroadditions.CreateElectroAdditions;
 import com.createelectroadditions.cable.NozzleCableRope;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -64,6 +65,40 @@ public final class CableRenderer {
     private record Style(double half, float[] uv, int r, int g, int b, int a, boolean fullBright) {}
 
     private static final Style INSULATION = new Style(HALF, INSULATION_UV, 255, 255, 255, 255, false);
+    // a fluid hose: its own rubber texture, the whole sprite
+    private static final ResourceLocation HOSE_TEXTURE = CreateElectroAdditions.id("block/hose/fluid_hose");
+    private static final Style HOSE = new Style(HALF, new float[] {0, 0, 16, 16}, 255, 255, 255, 255, false);
+    // a dyed wire takes its colour from electro energetics' coloured wire strips, two pixels high each, the way its
+    // own dyed heavily insulated wire does. a dyed hose is a light grey hose tinted in the dye colour
+    private static final ResourceLocation COLORED_WIRE_TEXTURE = ResourceLocation.fromNamespaceAndPath("electroenergetics", "block/colored_wire");
+    private static final ResourceLocation DYED_HOSE_TEXTURE = CreateElectroAdditions.id("block/hose/fluid_hose_dyeable");
+    // by dye colour id: white, orange, magenta, light blue, yellow, lime, pink, gray, light gray, cyan, purple, blue,
+    // brown, green, red, black. the left or right half of the texture and the strip's top row
+    private static final int[][] COLOR_STRIPS = {{8, 2}, {8, 12}, {8, 4}, {0, 8}, {0, 12}, {8, 10}, {0, 4}, {8, 0},
+            {0, 2}, {8, 8}, {0, 6}, {8, 6}, {8, 14}, {0, 10}, {0, 14}, {0, 0}};
+    private static final Style[] COLORED_WIRES = new Style[16];
+    private static final Style[] DYED_HOSES = new Style[16];
+
+    private static Style coloredWire(int color) {
+        int c = Mth.clamp(color, 0, 15);
+        if (COLORED_WIRES[c] == null) {
+            int[] strip = COLOR_STRIPS[c];
+            COLORED_WIRES[c] = new Style(HALF, new float[] {strip[0], strip[1], strip[0] + 8, strip[1] + 2},
+                    255, 255, 255, 255, false);
+        }
+        return COLORED_WIRES[c];
+    }
+
+    private static Style dyedHose(int color) {
+        int c = Mth.clamp(color, 0, 15);
+        if (DYED_HOSES[c] == null) {
+            int rgb = net.minecraft.world.item.DyeColor.byId(c).getTextureDiffuseColor();
+            DYED_HOSES[c] = new Style(HALF, new float[] {0, 0, 16, 16}, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF,
+                    255, false);
+        }
+        return DYED_HOSES[c];
+    }
+
     // the wire the clamp meter is aimed at shines through a faint white shell
     private static final Style CLAMP_HIGHLIGHT = new Style(NozzleCableRope.RADIUS * 1.3, INSULATION_UV, 255, 255, 255, 90, true);
 
@@ -82,6 +117,9 @@ public final class CableRenderer {
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 camera = event.getCamera().getPosition();
         TextureAtlasSprite sprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(WIRE_TEXTURE);
+        TextureAtlasSprite hoseSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(HOSE_TEXTURE);
+        TextureAtlasSprite coloredSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(COLORED_WIRE_TEXTURE);
+        TextureAtlasSprite dyedHoseSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(DYED_HOSE_TEXTURE);
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         RenderType solid = RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS);
         RenderType glowing = RenderType.entityTranslucentEmissive(InventoryMenu.BLOCK_ATLAS);
@@ -90,6 +128,8 @@ public final class CableRenderer {
         List<List<Vector3d>> paths = new ArrayList<>();
         List<int[]> lights = new ArrayList<>();
         List<Float> glows = new ArrayList<>();
+        List<Style> styles = new ArrayList<>();
+        List<TextureAtlasSprite> sprites = new ArrayList<>();
         List<Vector3d> highlighted = null;
         Frustum frustum = event.getFrustum();
         for (ClientCables.Cable cable : ClientCables.all()) {
@@ -128,6 +168,9 @@ public final class CableRenderer {
                 highlighted = shape.path;
             }
             glows.add(Mth.clamp((cable.heat - GLOW_START) / (1f - GLOW_START), 0f, 1f));
+            boolean hose = isHose(level, cable);
+            sprites.add(cable.color < 0 ? (hose ? hoseSprite : sprite) : hose ? dyedHoseSprite : coloredSprite);
+            styles.add(cable.color < 0 ? (hose ? HOSE : INSULATION) : hose ? dyedHose(cable.color) : coloredWire(cable.color));
         }
 
         // in the debug view the wire itself isn't drawn, only the lines it is made from
@@ -137,7 +180,7 @@ public final class CableRenderer {
         }
         VertexConsumer consumer = buffers.getBuffer(solid);
         for (int i = 0; i < paths.size(); i++) {
-            drawTube(consumer, pose, paths.get(i), lights.get(i), sprite, camera, INSULATION);
+            drawTube(consumer, pose, paths.get(i), lights.get(i), sprites.get(i), camera, styles.get(i));
         }
         buffers.endBatch(solid);
 
@@ -161,6 +204,8 @@ public final class CableRenderer {
         if (anyGlow) {
             buffers.endBatch(glowing);
         }
+        CableTags.renderTies(level, event.getPoseStack(), buffers, camera, partial);
+        buffers.endBatch(RenderType.cutout());
 
         // debug view (debugView config value): every layer the wire's look is made from, each in its own colour
         //   green line + crosses: the physics nodes on the server, red where a node touches something, a big yellow
@@ -217,6 +262,12 @@ public final class CableRenderer {
             }
             buffers.endBatch(lines);
         }
+    }
+
+    // a hose between fluid plugs, drawn as one
+    private static boolean isHose(ClientLevel level, ClientCables.Cable cable) {
+        return cable.posA != null && level.getBlockState(cable.posA).getBlock() instanceof com.createelectroadditions.nozzle.FluidNozzleBlock
+                || cable.posB != null && level.getBlockState(cable.posB).getBlock() instanceof com.createelectroadditions.nozzle.FluidNozzleBlock;
     }
 
     private static void cross(VertexConsumer consumer, PoseStack.Pose pose, Vector3d c, double s, Vec3 camera,

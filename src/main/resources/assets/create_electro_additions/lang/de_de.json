@@ -13,5 +13,12 @@
   "create_electro_additions.cable.removed": "Kabel entfernt",
   "create_electro_additions.cable.occupied": "Dieser Stecker hat schon ein Kabel, zum Entfernen schleichen und klicken",
   "create_electro_additions.cable.too_far": "Die Stecker sind zu weit voneinander entfernt",
-  "create_electro_additions.cable.tooltip": "Zwei Stecker rechtsklicken, um ein Kabel zwischen ihnen aufzuhängen"
+  "create_electro_additions.cable.tooltip": "Zwei Stecker rechtsklicken, um ein Kabel zwischen ihnen aufzuhängen",
+  "block.create_electro_additions.fluid_nozzle": "Flüssigkeitsstecker",
+  "block.create_electro_additions.hose_connector": "Schlauchanschluss",
+  "item.create_electro_additions.fluid_hose": "Flüssigkeitsschlauch",
+  "create_electro_additions.hose.tooltip": "Zwei Flüssigkeitsstecker rechtsklicken, um einen Schlauch zwischen ihnen aufzuhängen. Was in einen Schlauchanschluss gepumpt wird, kommt hinter dem Anschluss am anderen Ende heraus",
+  "create_electro_additions.hose.needs_hose": "Flüssigkeitsstecker brauchen einen Flüssigkeitsschlauch",
+  "create_electro_additions.hose.needs_wire": "Stecker brauchen schwer isolierten Draht",
+  "create_electro_additions.hose.mismatch": "Ein Flüssigkeitsstecker passt nur an einen anderen Flüssigkeitsstecker"
 }

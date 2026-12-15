@@ -6,20 +6,43 @@ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 public final class ModPartialModels {
     private ModPartialModels() {}
 
+    // each socket part's red (on the hose connector blue) parts alone, drawn over the part in the dye colour once the
+    // socket is dyed
+    private static final java.util.Map<PartialModel, PartialModel> ACCENTS = new java.util.HashMap<>();
+
     public static final PartialModel HOSE_NOZZLE_HANDLEBAR_LEFT = of("block/hose/nozzle_handlebar_left");
     public static final PartialModel HOSE_NOZZLE_HANDLEBAR_RIGHT = of("block/hose/nozzle_handlebar_right");
+    public static final PartialModel FLUID_NOZZLE_HANDLEBAR_LEFT = of("block/hose/fluid_nozzle_handlebar_left");
+    public static final PartialModel FLUID_NOZZLE_HANDLEBAR_RIGHT = of("block/hose/fluid_nozzle_handlebar_right");
+    // the paper name tag clipped round a wire, from the computercraft electro energetics addon
+    public static final PartialModel CABLE_NAME_TAG = of("block/cable/name_tag");
 
-    public static final PartialModel SOCKET_BASE = of("block/hatch/industrial/base");
-    public static final PartialModel SOCKET_BASE_POWERED = of("block/hatch/industrial/base_powered");
-    public static final PartialModel SOCKET_BASE_THREE_PHASE = of("block/hatch/industrial/base_three_phase");
-    public static final PartialModel SOCKET_BASE_THREE_PHASE_POWERED = of("block/hatch/industrial/base_three_phase_powered");
-    public static final PartialModel SOCKET_BASE_DATA = of("block/hatch/industrial/base_data");
-    public static final PartialModel SOCKET_BASE_DATA_POWERED = of("block/hatch/industrial/base_data_powered");
-    public static final PartialModel SOCKET_BASE_THREE_PHASE_DATA = of("block/hatch/industrial/base_three_phase_data");
-    public static final PartialModel SOCKET_BASE_THREE_PHASE_DATA_POWERED = of("block/hatch/industrial/base_three_phase_data_powered");
-    public static final PartialModel SOCKET_COLLAR = of("block/hatch/industrial/collar");
-    public static final PartialModel SOCKET_COLLAR_POWERED = of("block/hatch/industrial/collar_powered");
-    public static final PartialModel SOCKET_LID = of("block/hatch/industrial/lid");
+    public static final PartialModel SOCKET_BASE = socket("block/hatch/industrial/base");
+    public static final PartialModel SOCKET_BASE_POWERED = socket("block/hatch/industrial/base_powered");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE = socket("block/hatch/industrial/base_three_phase");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE_POWERED = socket("block/hatch/industrial/base_three_phase_powered");
+    public static final PartialModel SOCKET_BASE_DATA = socket("block/hatch/industrial/base_data");
+    public static final PartialModel SOCKET_BASE_DATA_POWERED = socket("block/hatch/industrial/base_data_powered");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE_DATA = socket("block/hatch/industrial/base_three_phase_data");
+    public static final PartialModel SOCKET_BASE_THREE_PHASE_DATA_POWERED = socket("block/hatch/industrial/base_three_phase_data_powered");
+    public static final PartialModel SOCKET_COLLAR = socket("block/hatch/industrial/collar");
+    public static final PartialModel SOCKET_COLLAR_POWERED = socket("block/hatch/industrial/collar_powered");
+    public static final PartialModel SOCKET_LID = socket("block/hatch/industrial/lid");
+    public static final PartialModel SOCKET_BASE_FLUID = socket("block/hatch/industrial/base_fluid");
+    public static final PartialModel SOCKET_BASE_FLUID_POWERED = socket("block/hatch/industrial/base_fluid_powered");
+    public static final PartialModel SOCKET_COLLAR_FLUID = socket("block/hatch/industrial/collar_fluid");
+    public static final PartialModel SOCKET_COLLAR_FLUID_POWERED = socket("block/hatch/industrial/collar_fluid_powered");
+    public static final PartialModel SOCKET_LID_FLUID = socket("block/hatch/industrial/lid_fluid");
+
+    private static PartialModel socket(String path) {
+        PartialModel part = of(path);
+        ACCENTS.put(part, of(path + "_accent"));
+        return part;
+    }
+
+    public static PartialModel accentOf(PartialModel part) {
+        return ACCENTS.get(part);
+    }
 
     private static PartialModel of(String path) {
         return PartialModel.of(CreateElectroAdditions.id(path));

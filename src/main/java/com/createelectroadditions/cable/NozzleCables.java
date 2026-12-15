@@ -51,9 +51,9 @@ public final class NozzleCables {
     private static final double SLACK = 1.15;
     private static final double EXTRA = 0.6;
     private static final double MIN_LENGTH = 1.5;
-    // longest a wire pays out, from the config
-    public static double maxLength() {
-        return ModConfig.cableMaxLength();
+    // longest a wire or hose pays out, from the config
+    public static double maxLength(boolean fluid) {
+        return fluid ? ModConfig.hoseMaxLength() : ModConfig.cableMaxLength();
     }
     // per tick, the wire pays out fast when the nozzles part and reels back in slowly when they come together
     private static final double GROW_PER_TICK = 0.5;
@@ -97,6 +97,24 @@ public final class NozzleCables {
 
     public static boolean isWire(ItemStack stack) {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(WIRE_ITEM);
+    }
+
+    public static boolean isHose(ItemStack stack) {
+        return stack.is(com.createelectroadditions.ModRegistry.FLUID_HOSE.get());
+    }
+
+    // either a wire or a fluid hose, what links two plugs
+    public static boolean isLink(ItemStack stack) {
+        return isWire(stack) || isHose(stack);
+    }
+
+    private static ItemStack linkItem(boolean fluid) {
+        return fluid ? new ItemStack(com.createelectroadditions.ModRegistry.FLUID_HOSE.get())
+                : new ItemStack(BuiltInRegistries.ITEM.get(WIRE_ITEM));
+    }
+
+    private static boolean isFluidNozzle(ServerLevel level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof com.createelectroadditions.nozzle.HoseNozzleBlockEntity nozzle && nozzle.isFluid();
     }
 
     private static Map<UUID, NozzleCableRope> ropes(ServerLevel level) {
@@ -173,8 +191,8 @@ public final class NozzleCables {
         return length;
     }
 
-    private static double targetLength(double distance) {
-        return Math.max(MIN_LENGTH, Math.min(maxLength(), distance * SLACK + EXTRA));
+    private static double targetLength(double distance, boolean fluid) {
+        return Math.max(MIN_LENGTH, Math.min(maxLength(fluid), distance * SLACK + EXTRA));
     }
 
     // --- linking ---
@@ -189,12 +207,19 @@ public final class NozzleCables {
             for (NozzleCable cable : List.copyOf(data.all())) {
                 if (cable.touches(subId, pos)) {
                     remove(level, cable, null);
-                    giveWire(player);
+                    giveWire(player, cable.fluid);
                     player.displayClientMessage(Component.translatable("create_electro_additions.cable.removed"), true);
                     return;
                 }
             }
             PENDING.remove(player.getUUID());
+            return;
+        }
+        // a wire only goes on plugs, a fluid hose only on fluid plugs
+        boolean fluid = isFluidNozzle(level, pos);
+        if (fluid ? !isHose(player.getMainHandItem()) : !isWire(player.getMainHandItem())) {
+            player.displayClientMessage(Component.translatable(fluid
+                    ? "create_electro_additions.hose.needs_hose" : "create_electro_additions.hose.needs_wire"), true);
             return;
         }
         for (NozzleCable cable : data.all()) {
@@ -210,6 +235,10 @@ public final class NozzleCables {
             player.displayClientMessage(Component.translatable("create_electro_additions.cable.first"), true);
             return;
         }
+        if (isFluidNozzle(level, first.pos()) != fluid) {
+            player.displayClientMessage(Component.translatable("create_electro_additions.hose.mismatch"), true);
+            return;
+        }
         if (first.sub().equals(subId) && first.pos().equals(pos)) {
             PENDING.remove(player.getUUID());
             player.displayClientMessage(Component.translatable("create_electro_additions.cable.cancelled"), true);
@@ -221,30 +250,31 @@ public final class NozzleCables {
             PENDING.remove(player.getUUID());
             return;
         }
-        if (a.distance(b) > maxLength()) {
+        if (a.distance(b) > maxLength(fluid)) {
             player.displayClientMessage(Component.translatable("create_electro_additions.cable.too_far"), true);
             return;
         }
         PENDING.remove(player.getUUID());
         ItemStack held = player.getMainHandItem();
         if (!player.getAbilities().instabuild) {
-            if (!isWire(held)) {
+            if (fluid ? !isHose(held) : !isWire(held)) {
                 return;
             }
             held.shrink(1);
         }
         NozzleCable cable = new NozzleCable(UUID.randomUUID(), first.sub(), first.pos(), subId, pos,
-                targetLength(a.distance(b)));
+                targetLength(a.distance(b), fluid));
+        cable.fluid = fluid;
         data.add(cable);
         level.playSound(null, b.x, b.y, b.z, SoundEvents.LEASH_KNOT_PLACE, SoundSource.BLOCKS, 1.0f, 1.0f);
         player.displayClientMessage(Component.translatable("create_electro_additions.cable.linked"), true);
     }
 
-    private static void giveWire(ServerPlayer player) {
+    private static void giveWire(ServerPlayer player, boolean fluid) {
         if (player.getAbilities().instabuild) {
             return;
         }
-        ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(WIRE_ITEM));
+        ItemStack stack = linkItem(fluid);
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);
         }
@@ -269,7 +299,7 @@ public final class NozzleCables {
         CableElectrics.disconnect(level, cable);
         PacketDistributor.sendToPlayersInDimension(level, CablePointsPacket.removal(cable.id));
         if (drop != null) {
-            ItemEntity item = new ItemEntity(level, drop.x, drop.y, drop.z, new ItemStack(BuiltInRegistries.ITEM.get(WIRE_ITEM)));
+            ItemEntity item = new ItemEntity(level, drop.x, drop.y, drop.z, linkItem(cable.fluid));
             item.setDefaultPickUpDelay();
             level.addFreshEntity(item);
         }
@@ -445,6 +475,11 @@ public final class NozzleCables {
     // or electro energetics tears the wire for being overstretched
     private static void electrics(ServerLevel level, NozzleCableSavedData data, NozzleCable cable,
                                   List<Vector3d> points, double wireLength, boolean shockTick) {
+        // a fluid hose has no conductors
+        if (cable.fluid) {
+            cable.heat = 0f;
+            return;
+        }
         if (!CableElectrics.isConnected(level, cable)) {
             // gone while it was about to burn through: electro energetics burned it, the wire is lost
             if (cable.electrified && cable.heat >= BURN_HEAT) {
@@ -667,6 +702,95 @@ public final class NozzleCables {
         }
     }
 
+    // a dye in hand colours the wire or hose the player aims at. a named name tag clips a tag with that name onto it
+    // there, or renames the tag already there. remove: an empty hand takes the tag there off again
+    public static void decorate(ServerPlayer player, UUID cableId, int index, boolean remove) {
+        if (!(player.level() instanceof ServerLevel level) || player.isSpectator()) {
+            return;
+        }
+        NozzleCable cable = cable(level, cableId);
+        CableDrag drag = drags(level).get(cableId);
+        if (cable == null || drag == null || drag.current.isEmpty()) {
+            return;
+        }
+        Vector3d at = drag.current.get(Mth.clamp(index, 0, drag.current.size() - 1));
+        double reach = player.blockInteractionRange() + 2.0;
+        if (player.getEyePosition().distanceToSqr(at.x, at.y, at.z) > reach * reach) {
+            return;
+        }
+        int n = drag.current.size();
+        float along = n < 2 ? 0.5f : Mth.clamp(index, 0, n - 1) / (float) (n - 1);
+        int near = nearestTag(cable, drag.current, at);
+        if (remove) {
+            if (near < 0) {
+                return;
+            }
+            CableTag off = cable.tags.remove(near);
+            if (!player.getAbilities().instabuild) {
+                net.minecraft.world.item.ItemStack back = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NAME_TAG);
+                back.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal(off.name()));
+                player.getInventory().placeItemBackInInventory(back);
+            }
+            com.simibubi.create.AllSoundEvents.CLIPBOARD_ERASE.playOnServer(level, BlockPos.containing(at.x, at.y, at.z));
+            NozzleCableSavedData.get(level).setDirty();
+            LAST_SENT.remove(cable.id);
+            LAST_SOURCE.remove(cable.id);
+            return;
+        }
+        net.minecraft.world.item.ItemStack stack = player.getMainHandItem();
+        if (stack.getItem() instanceof net.minecraft.world.item.DyeItem dye) {
+            int color = dye.getDyeColor().getId();
+            if (cable.color == color) {
+                return;
+            }
+            cable.color = color;
+            level.playSound(null, at.x, at.y, at.z, net.minecraft.sounds.SoundEvents.DYE_USE,
+                    net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.0f);
+        } else if (stack.is(net.minecraft.world.item.Items.NAME_TAG)
+                && stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) {
+            String name = stack.getHoverName().getString();
+            if (name.length() > CablePointsPacket.MAX_NAME) {
+                name = name.substring(0, CablePointsPacket.MAX_NAME);
+            }
+            if (near >= 0) {
+                if (cable.tags.get(near).name().equals(name)) {
+                    return;
+                }
+                cable.tags.set(near, new CableTag(cable.tags.get(near).at(), name));
+            } else if (cable.tags.size() < CableTag.MAX) {
+                cable.tags.add(new CableTag(along, name));
+            } else {
+                return;
+            }
+            com.simibubi.create.AllSoundEvents.CLIPBOARD_CHECKMARK.playOnServer(level, BlockPos.containing(at.x, at.y, at.z));
+        } else {
+            return;
+        }
+        stack.consume(1, player);
+        NozzleCableSavedData.get(level).setDirty();
+        // sent again with the new look, even if it lies still
+        LAST_SENT.remove(cable.id);
+        LAST_SOURCE.remove(cable.id);
+    }
+
+    // the tag on the wire closest to a spot, within reach of a hand there, -1 when none
+    private static int nearestTag(NozzleCable cable, List<Vector3d> points, Vector3d spot) {
+        int best = -1;
+        double bestDist = TAG_REACH * TAG_REACH;
+        for (int i = 0; i < cable.tags.size(); i++) {
+            Vector3d p = points.get(Mth.clamp(Math.round(cable.tags.get(i).at() * (points.size() - 1)), 0, points.size() - 1));
+            double d = p.distanceSquared(spot);
+            if (d < bestDist) {
+                bestDist = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    // how close to a tag a click must land to rename or take it off
+    public static final double TAG_REACH = 0.6;
+
     public static void grab(ServerPlayer player, UUID cableId, int index, float range) {
         if (!(player.level() instanceof ServerLevel level) || player.isSpectator()) {
             return;
@@ -743,7 +867,7 @@ public final class NozzleCables {
         }
         NozzleCable cable = cable(level, cableId);
         if (cable != null && drag != null) {
-            cable.length = Math.max(MIN_LENGTH, Math.min(maxLength(), drag.restLength()));
+            cable.length = Math.max(MIN_LENGTH, Math.min(maxLength(cable.fluid), drag.restLength()));
             Vector3d a = anchorWorld(level, cable.subA, cable.posA);
             Vector3d b = anchorWorld(level, cable.subB, cable.posB);
             if (a != null && b != null) {
@@ -834,14 +958,14 @@ public final class NozzleCables {
             }
             // how much wire the way needs: the plugs, through the hand while it is held
             double way = way(drag, a, b, held ? hold.hand : null);
-            double target = targetLength(way);
+            double target = targetLength(way, cable.fluid);
             // a wire laid by hand keeps the length it was laid with while the plugs stay put
             if (!held && cable.laidLength > 0.0) {
                 target = Math.max(target, cable.laidLength);
             }
             Vector3d tipA = outlet(level, cable.subA, a, b, docked(level, cable.posA));
             Vector3d tipB = outlet(level, cable.subB, b, a, docked(level, cable.posB));
-            double moved = drag.tick(level, tipA, tipB, a, b, maxLength(), movedA, movedB, target);
+            double moved = drag.tick(level, tipA, tipB, a, b, maxLength(cable.fluid), movedA, movedB, target);
             // the wire near each plug in the plug's own space, taken with the very poses the wire was just worked out
             // with: taken later, when it is sent, the plug may have moved on and the drawn wire would hang off it
             drag.localA = local(level, cable.subA, drag.current, true);
@@ -854,7 +978,7 @@ public final class NozzleCables {
             if (!held && drag.idle >= FORCE_SLEEP_TICKS && drag.quiet < SETTLE_TICKS) {
                 drag.quiet = SETTLE_TICKS;
             }
-            double length = Math.max(MIN_LENGTH, Math.min(maxLength(), drag.restLength()));
+            double length = Math.max(MIN_LENGTH, Math.min(maxLength(cable.fluid), drag.restLength()));
             if (Math.abs(length - cable.length) > 1.0e-4) {
                 cable.length = length;
                 data.setDirty();
@@ -870,7 +994,7 @@ public final class NozzleCables {
     }
 
     private static boolean tears(NozzleCable cable, double distance) {
-        if (distance <= maxLength() * TEAR_RATIO) {
+        if (distance <= maxLength(cable.fluid) * TEAR_RATIO) {
             TEAR_COUNTERS.remove(cable.id);
             return false;
         }
@@ -1028,7 +1152,7 @@ public final class NozzleCables {
         LAST_SOURCE.put(cable.id, points);
         LAST_HEAT.put(cable.id, cable.heat);
         PacketDistributor.sendToPlayersInDimension(level, new CablePointsPacket(cable.id, interpolationTick,
-                cable.subA, cable.posA, cable.subB, cable.posB, cable.heat, firstId, copy,
+                cable.subA, cable.posA, cable.subB, cable.posB, cable.heat, cable.color, List.copyOf(cable.tags), firstId, copy,
                 fresh ? drag.localA : local(level, cable.subA, copy, true),
                 fresh ? drag.localB : local(level, cable.subB, copy, false)));
     }

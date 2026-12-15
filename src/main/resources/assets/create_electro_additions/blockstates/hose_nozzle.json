@@ -1,6 +1,38 @@
 {
-  "variants": {
-    "powered=false": { "model": "create_electro_additions:block/hose/nozzle" },
-    "powered=true": { "model": "create_electro_additions:block/hose/nozzle_powered" }
-  }
+    "multipart":  [
+                      {
+                          "when":  {
+                                       "powered":  "false"
+                                   },
+                          "apply":  {
+                                        "model":  "create_electro_additions:block/hose/nozzle"
+                                    }
+                      },
+                      {
+                          "when":  {
+                                       "powered":  "true"
+                                   },
+                          "apply":  {
+                                        "model":  "create_electro_additions:block/hose/nozzle_powered"
+                                    }
+                      },
+                      {
+                          "when":  {
+                                       "powered":  "false",
+                                       "color":  "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16"
+                                   },
+                          "apply":  {
+                                        "model":  "create_electro_additions:block/hose/nozzle_accent"
+                                    }
+                      },
+                      {
+                          "when":  {
+                                       "powered":  "true",
+                                       "color":  "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16"
+                                   },
+                          "apply":  {
+                                        "model":  "create_electro_additions:block/hose/nozzle_powered_accent"
+                                    }
+                      }
+                  ]
 }
