@@ -1,0 +1,19 @@
+{
+   "category" : "redstone",
+   "ingredients" : [
+      {
+         "item" : "create_electro_additions:industrial_nozzle_socket"
+      },
+      {
+         "item" : "electroenergetics:connector"
+      },
+      {
+         "item" : "electroenergetics:connector"
+      }
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:industrial_nozzle_socket_three_phase"
+   },
+   "type" : "minecraft:crafting_shapeless"
+}

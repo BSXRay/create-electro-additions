@@ -24,7 +24,8 @@ import org.joml.Quaterniond;
 
 import java.util.List;
 
-public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockable {
+public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockable,
+        com.createelectroadditions.dock.PlugSeat, com.createelectroadditions.dock.PlugSeatHost {
 
     private static final int CLOSE_AFTER_UNDOCK_TICKS = 10;
     private static final int RELINK_WAIT_TICKS = 200;
@@ -203,6 +204,26 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     public DockContacts contacts() {
         return new DockContacts(worldPosition, getBlockState().getBlock() instanceof NozzleSocketBlock socket
                 ? socket.plugContacts() : new int[]{0, 1});
+    }
+
+    @Override
+    public net.minecraft.world.level.block.entity.BlockEntity seatHost() {
+        return this;
+    }
+
+    @Override
+    public int seatIndex() {
+        return 0;
+    }
+
+    @Override
+    public Vec3 seatAnchorLocal() {
+        return dockAnchorLocal();
+    }
+
+    @Override
+    public com.createelectroadditions.dock.PlugSeat relinkSeat(int index, HoseNozzleBlockEntity plug) {
+        return relink(plug) ? this : null;
     }
 
     // a plug that sat here before a reload takes its seat back. false when another plug has it or the socket shut

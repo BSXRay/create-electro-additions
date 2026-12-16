@@ -93,6 +93,7 @@ public final class NozzleCables {
     // the point list the last packet was made from, or last found close enough to it
     private static final Map<UUID, List<Vector3d>> LAST_SOURCE = new HashMap<>();
     private static final Map<UUID, Float> LAST_HEAT = new HashMap<>();
+    private static final Map<UUID, Boolean> LAST_LIT = new HashMap<>();
 
     private NozzleCables() {
     }
@@ -106,8 +107,24 @@ public final class NozzleCables {
     }
 
     // either a wire or a fluid hose, what links two plugs
+    public static boolean isLights(ItemStack stack) {
+        return stack.is(com.createelectroadditions.ModRegistry.STRING_LIGHTS.get());
+    }
+
+    // what an electric wire goes on plugs with: the wire, or string lights
+    public static boolean isCableItem(ItemStack stack) {
+        return isWire(stack) || isLights(stack);
+    }
+
     public static boolean isLink(ItemStack stack) {
-        return isWire(stack) || isHose(stack);
+        return isCableItem(stack) || isHose(stack);
+    }
+
+    private static ItemStack linkItem(NozzleCable cable) {
+        if (cable.lights) {
+            return new ItemStack(com.createelectroadditions.ModRegistry.STRING_LIGHTS.get());
+        }
+        return linkItem(cable.fluid);
     }
 
     private static ItemStack linkItem(boolean fluid) {
@@ -209,7 +226,7 @@ public final class NozzleCables {
             for (NozzleCable cable : List.copyOf(data.all())) {
                 if (cable.touches(subId, pos)) {
                     remove(level, cable, null);
-                    giveWire(player, cable.fluid);
+                    giveWire(player, cable);
                     player.displayClientMessage(Component.translatable("create_electro_additions.cable.removed"), true);
                     return;
                 }
@@ -219,7 +236,7 @@ public final class NozzleCables {
         }
         // a wire only goes on plugs, a fluid hose only on fluid plugs
         boolean fluid = isFluidNozzle(level, pos);
-        if (fluid ? !isHose(player.getMainHandItem()) : !isWire(player.getMainHandItem())) {
+        if (fluid ? !isHose(player.getMainHandItem()) : !isCableItem(player.getMainHandItem())) {
             player.displayClientMessage(Component.translatable(fluid
                     ? "create_electro_additions.hose.needs_hose" : "create_electro_additions.hose.needs_wire"), true);
             return;
@@ -258,8 +275,9 @@ public final class NozzleCables {
         }
         PENDING.remove(player.getUUID());
         ItemStack held = player.getMainHandItem();
+        boolean lights = !fluid && isLights(held);
         if (!player.getAbilities().instabuild) {
-            if (fluid ? !isHose(held) : !isWire(held)) {
+            if (fluid ? !isHose(held) : !isCableItem(held)) {
                 return;
             }
             held.shrink(1);
@@ -267,6 +285,7 @@ public final class NozzleCables {
         NozzleCable cable = new NozzleCable(UUID.randomUUID(), first.sub(), first.pos(), subId, pos,
                 targetLength(a.distance(b), fluid));
         cable.fluid = fluid;
+        cable.lights = lights;
         data.add(cable);
         // wired onto a plug that is already live: the first current arcs at both ends
         for (BlockPos end : new BlockPos[]{first.pos(), pos}) {
@@ -278,11 +297,11 @@ public final class NozzleCables {
         player.displayClientMessage(Component.translatable("create_electro_additions.cable.linked"), true);
     }
 
-    private static void giveWire(ServerPlayer player, boolean fluid) {
+    private static void giveWire(ServerPlayer player, NozzleCable cable) {
         if (player.getAbilities().instabuild) {
             return;
         }
-        ItemStack stack = linkItem(fluid);
+        ItemStack stack = linkItem(cable);
         if (!player.getInventory().add(stack)) {
             player.drop(stack, false);
         }
@@ -304,10 +323,12 @@ public final class NozzleCables {
         LAST_SENT.remove(cable.id);
         LAST_SOURCE.remove(cable.id);
         LAST_HEAT.remove(cable.id);
+        LAST_LIT.remove(cable.id);
+        StringLights.removed(level, cable);
         CableElectrics.disconnect(level, cable);
         PacketDistributor.sendToPlayersInDimension(level, CablePointsPacket.removal(cable.id));
         if (drop != null) {
-            ItemEntity item = new ItemEntity(level, drop.x, drop.y, drop.z, linkItem(cable.fluid));
+            ItemEntity item = new ItemEntity(level, drop.x, drop.y, drop.z, linkItem(cable));
             item.setDefaultPickUpDelay();
             level.addFreshEntity(item);
         }
@@ -393,6 +414,7 @@ public final class NozzleCables {
 
     private static void tickLevel(ServerLevel level) {
         NozzleCableSavedData data = NozzleCableSavedData.get(level);
+        StringLights.tick(level, data);
         Map<UUID, NozzleCableRope> ropes = ropes(level);
         SubLevelPhysicsSystem system = SubLevelPhysicsSystem.get(level);
         if (system == null) {
@@ -887,7 +909,7 @@ public final class NozzleCables {
     }
 
     // the whole wire as it lies
-    private static List<Vector3d> wirePoints(ServerLevel level, NozzleCable cable, @Nullable NozzleCableRope rope) {
+    static List<Vector3d> wirePoints(ServerLevel level, NozzleCable cable, @Nullable NozzleCableRope rope) {
         CableDrag drag = drags(level).get(cable.id);
         if (drag != null) {
             return drag.current;
@@ -1163,6 +1185,9 @@ public final class NozzleCables {
     }
 
     private static boolean needsSync(NozzleCable cable, List<Vector3d> points) {
+        if (cable.lit != LAST_LIT.getOrDefault(cable.id, false)) {
+            return true;
+        }
         if (Math.abs(cable.heat - LAST_HEAT.getOrDefault(cable.id, 0f)) > 0.02f) {
             return true;
         }
@@ -1219,8 +1244,10 @@ public final class NozzleCables {
         LAST_SENT.put(cable.id, copy);
         LAST_SOURCE.put(cable.id, points);
         LAST_HEAT.put(cable.id, cable.heat);
+        LAST_LIT.put(cable.id, cable.lit);
         PacketDistributor.sendToPlayersInDimension(level, new CablePointsPacket(cable.id, interpolationTick,
-                cable.subA, cable.posA, cable.subB, cable.posB, cable.heat, cable.color, List.copyOf(cable.tags), firstId, copy,
+                cable.subA, cable.posA, cable.subB, cable.posB, cable.heat, cable.color,
+                (cable.lights ? CablePointsPacket.LIGHTS : 0) | (cable.lit ? CablePointsPacket.LIT : 0), List.copyOf(cable.tags), firstId, copy,
                 fresh ? drag.localA : local(level, cable.subA, copy, true),
                 fresh ? drag.localB : local(level, cable.subB, copy, false)));
     }

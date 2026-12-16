@@ -130,6 +130,7 @@ public final class CableRenderer {
         List<Float> glows = new ArrayList<>();
         List<Style> styles = new ArrayList<>();
         List<TextureAtlasSprite> sprites = new ArrayList<>();
+        List<StringBulbs.Run> bulbs = new ArrayList<>();
         Frames highlighted = null;
         Frustum frustum = event.getFrustum();
         double renderDistance = mc.options.getEffectiveRenderDistance() * 16.0;
@@ -177,14 +178,18 @@ public final class CableRenderer {
                 highlighted = frames;
             }
             glows.add(Mth.clamp((cable.heat - GLOW_START) / (1f - GLOW_START), 0f, 1f));
+            if (cable.lights()) {
+                bulbs.add(new StringBulbs.Run(shape.path, shape.lights, cable.lit(), cable.id.hashCode()));
+            }
             boolean hose = isHose(level, cable);
-            sprites.add(cable.color < 0 ? (hose ? hoseSprite : sprite) : hose ? dyedHoseSprite : coloredSprite);
-            styles.add(cable.color < 0 ? (hose ? HOSE : INSULATION) : hose ? dyedHose(cable.color) : coloredWire(cable.color));
+            sprites.add(cable.color < 0 && cable.lights() ? coloredSprite : cable.color < 0 ? (hose ? hoseSprite : sprite) : hose ? dyedHoseSprite : coloredSprite);
+            styles.add(cable.color < 0 && cable.lights() ? coloredWire(StringBulbs.WIRE_COLOR) : cable.color < 0 ? (hose ? HOSE : INSULATION) : hose ? dyedHose(cable.color) : coloredWire(cable.color));
         }
 
         // in the debug view the wire itself isn't drawn, only the lines it is made from
         if (ClientCables.debugOn()) {
             paths.clear();
+            bulbs.clear();
             highlighted = null;
         }
         VertexConsumer consumer = buffers.getBuffer(solid);
@@ -213,6 +218,7 @@ public final class CableRenderer {
         if (anyGlow) {
             buffers.endBatch(glowing);
         }
+        StringBulbs.render(bulbs, pose, buffers, event.getCamera(), level.getGameTime() + partial, HALF);
         CableTags.renderTies(level, event.getPoseStack(), buffers, camera, partial);
         buffers.endBatch(RenderType.cutout());
 

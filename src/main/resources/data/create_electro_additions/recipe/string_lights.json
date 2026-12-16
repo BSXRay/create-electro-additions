@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [{ "item": "electroenergetics:heavily_insulated_wire" }, { "item": "minecraft:glowstone_dust" }, { "item": "minecraft:glass_pane" }, { "item": "minecraft:green_dye" }],
+  "result": { "id": "create_electro_additions:string_lights", "count": 1 }
+}

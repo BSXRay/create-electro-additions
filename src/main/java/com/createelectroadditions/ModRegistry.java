@@ -104,6 +104,8 @@ public final class ModRegistry {
     public static final DeferredHolder<Item, BlockItem> HOSE_CONNECTOR_ITEM =
             ITEMS.registerSimpleBlockItem(HOSE_CONNECTOR);
     // hung between two fluid plugs like the wire between two plugs
+    // string lights: a wire with bulbs that hangs between two plugs, see cable/StringLights
+    public static final DeferredHolder<Item, Item> STRING_LIGHTS = ITEMS.register("string_lights", () -> new Item(new Item.Properties()));
     public static final DeferredHolder<Item, Item> FLUID_HOSE =
             ITEMS.registerSimpleItem("fluid_hose");
 
@@ -118,6 +120,18 @@ public final class ModRegistry {
                 : new Block[] {NOZZLE_SOCKET.get(), NOZZLE_SOCKET_THREE_PHASE.get(), NOZZLE_SOCKET_DATA.get(),
                         NOZZLE_SOCKET_THREE_PHASE_DATA.get(), HOSE_CONNECTOR.get()};
     }
+
+    // four sockets in a box, one input and three outputs: the static kind stays put, the physics kind is its own body
+    public static final DeferredHolder<Block, com.createelectroadditions.socket.PowerStripBlock> POWER_STRIP =
+            BLOCKS.register("power_strip", () -> new com.createelectroadditions.socket.PowerStripBlock(metallic(), false));
+    public static final DeferredHolder<Item, BlockItem> POWER_STRIP_ITEM = ITEMS.registerSimpleBlockItem(POWER_STRIP);
+    public static final DeferredHolder<Block, com.createelectroadditions.socket.PowerStripBlock> POWER_STRIP_PHYSICS =
+            BLOCKS.register("power_strip_physics", () -> new com.createelectroadditions.socket.PowerStripBlock(metallic(), true));
+    public static final DeferredHolder<Item, BlockItem> POWER_STRIP_PHYSICS_ITEM = ITEMS.registerSimpleBlockItem(POWER_STRIP_PHYSICS);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.createelectroadditions.socket.PowerStripBlockEntity>> POWER_STRIP_BE =
+            BLOCK_ENTITIES.register("power_strip", () -> BlockEntityType.Builder.of(
+                    (pos, state) -> new com.createelectroadditions.socket.PowerStripBlockEntity(ModRegistry.POWER_STRIP_BE.get(), pos, state),
+                    POWER_STRIP.get(), POWER_STRIP_PHYSICS.get()).build(null));
 
     // electro energetics device behind the socket's two copper wire nodes
     public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<SocketConnectorDevice>> SOCKET_CONNECTOR_DEVICE =
@@ -184,6 +198,11 @@ public final class ModRegistry {
                         }
                         output.accept(HOSE_NOZZLE_ITEM.get());
                         output.accept(LOCKING_NOZZLE_ITEM.get());
+                        // electro energetics' heavily insulated wire, what a cable between two plugs is made of
+                        output.accept(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(com.createelectroadditions.cable.NozzleCables.WIRE_ITEM));
+                        output.accept(ModRegistry.STRING_LIGHTS.get());
+                        output.accept(POWER_STRIP_ITEM.get());
+                        output.accept(POWER_STRIP_PHYSICS_ITEM.get());
                         output.accept(HOSE_CONNECTOR_ITEM.get());
                         output.accept(FLUID_NOZZLE_ITEM.get());
                         output.accept(FLUID_HOSE.get());

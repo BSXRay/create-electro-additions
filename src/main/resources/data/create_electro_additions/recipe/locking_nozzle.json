@@ -1,0 +1,21 @@
+{
+   "category" : "redstone",
+   "key" : {
+      "P" : {
+         "item" : "create_electro_additions:hose_nozzle"
+      },
+      "n" : {
+         "item" : "minecraft:iron_nugget"
+      }
+   },
+   "pattern" : [
+      " n ",
+      "nPn",
+      " n "
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:locking_nozzle"
+   },
+   "type" : "minecraft:crafting_shaped"
+}

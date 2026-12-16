@@ -88,6 +88,8 @@ dependencies {
     compileOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:architectury-api:13.0.12+neoforge"
+    // JEI in the test client only, to look up recipes
+    runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:19.76.1.484"
     // optional: the DATA socket only exists with the computercraft addon, its jar goes into libs/ (see libs/README.md)
     if (!fileTree(dir: "libs", include: "computercraft_cee_addon-*.jar").isEmpty()) {
         runtimeOnly "maven.modrinth:cc-tweaked:2jhB1Ii4"

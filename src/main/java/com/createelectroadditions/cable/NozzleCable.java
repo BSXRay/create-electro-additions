@@ -27,6 +27,11 @@ public final class NozzleCable {
     public boolean electrified;
     // a fluid hose between two fluid plugs, no conductors
     public boolean fluid;
+    // string lights: bulbs along it that light up on any voltage between a phase and N, see StringLights
+    public boolean lights;
+    // string lights only: whether they shine now, and the light blocks placed along them, so they come off again
+    public boolean lit;
+    public final List<BlockPos> lightBlocks = new ArrayList<>();
     // a dye colour id, -1 while undyed, and the name tags clipped onto it
     public int color = -1;
     public final List<CableTag> tags = new ArrayList<>();
@@ -79,6 +84,12 @@ public final class NozzleCable {
         tag.putDouble("Length", length);
         tag.putBoolean("Electrified", electrified);
         tag.putBoolean("Fluid", fluid);
+        if (lights) {
+            tag.putBoolean("Lights", true);
+        }
+        if (!lightBlocks.isEmpty()) {
+            tag.putLongArray("LightBlocks", lightBlocks.stream().mapToLong(BlockPos::asLong).toArray());
+        }
         if (color >= 0) {
             tag.putInt("Color", color);
         }
@@ -116,6 +127,10 @@ public final class NozzleCable {
                 tag.getUUID("SubB"), BlockPos.of(tag.getLong("PosB")), tag.getDouble("Length"));
         cable.electrified = tag.getBoolean("Electrified");
         cable.fluid = tag.getBoolean("Fluid");
+        cable.lights = tag.getBoolean("Lights");
+        for (long l : tag.getLongArray("LightBlocks")) {
+            cable.lightBlocks.add(BlockPos.of(l));
+        }
         cable.color = tag.contains("Color") ? tag.getInt("Color") : -1;
         for (Tag t : tag.getList("Tags", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) t;

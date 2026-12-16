@@ -1,0 +1,23 @@
+{
+   "category" : "redstone",
+   "key" : {
+      "A" : {
+         "item" : "create:andesite_alloy"
+      },
+      "C" : {
+         "item" : "electroenergetics:connector"
+      },
+      "T" : {
+         "item" : "minecraft:iron_trapdoor"
+      }
+   },
+   "pattern" : [
+      " T ",
+      "CAC"
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:industrial_nozzle_socket"
+   },
+   "type" : "minecraft:crafting_shaped"
+}

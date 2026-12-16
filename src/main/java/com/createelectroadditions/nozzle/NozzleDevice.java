@@ -24,6 +24,7 @@ public class NozzleDevice extends SimpleElectricalDevice {
     @Override
     public void preTick(BridgeCollector bridges) {
         super.preTick(bridges);
+        com.createelectroadditions.cable.StringLights.preTick(level, pos, bridges);
         double[] source = PowerGridCompat.ceeSource(level, pos);
         if (source != null) {
             // the line's end in electro energetics: a source behind the line impedance, node 0 positive
@@ -34,6 +35,7 @@ public class NozzleDevice extends SimpleElectricalDevice {
     @Override
     public void postTick(SimulationResults results) {
         super.postTick(results);
+        com.createelectroadditions.cable.StringLights.postTick(level, pos, results);
         if (PowerGridCompat.LOADED) {
             PowerGridCompat.ceeSolved(level, pos, signedVoltage(results));
         }
@@ -77,6 +79,7 @@ public class NozzleDevice extends SimpleElectricalDevice {
     public void onDestroy() {
         super.onDestroy();
         CableElectrics.forget(level, pos);
+        com.createelectroadditions.cable.StringLights.forget(level, pos);
         PowerGridCompat.forget(level, pos);
     }
 }

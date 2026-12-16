@@ -28,12 +28,26 @@ public final class CableTooltip {
         } catch (IllegalArgumentException | IllegalStateException e) {
             CreateElectroAdditions.LOGGER.warn("Heavily insulated wire already has electric stats, nozzle wire stats not shown", e);
         }
+        try {
+            ElectricStatsTooltipModifier.ALL_ENTRIES.register(com.createelectroadditions.ModRegistry.STRING_LIGHTS.get(), new ElectricStatsTooltipModifier.ElectricStatSet()
+                    .addResistancePerMeter(() -> CEEWireTypes.HEAVILY_INSULATED.get().getResistance())
+                    .addMaxVoltage(ModConfig::insulationVoltage)
+                    .addMaxCurrent(ModConfig::maxCurrent));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            CreateElectroAdditions.LOGGER.warn("String lights stats not shown", e);
+        }
     }
 
     // electro energetics adds the stats block after the description, this hint goes on top of it
     public static void onTooltip(ItemTooltipEvent event) {
         if (NozzleCables.isWire(event.getItemStack())) {
             event.getToolTip().add(1, Component.translatable("create_electro_additions.cable.tooltip")
+                    .withStyle(ChatFormatting.GRAY));
+        } else if (NozzleCables.isLights(event.getItemStack())) {
+            event.getToolTip().add(1, Component.translatable("create_electro_additions.lights.tooltip")
+                    .withStyle(ChatFormatting.GRAY));
+            event.getToolTip().add(2, Component.translatable("create_electro_additions.lights.power",
+                    Component.literal((int) com.createelectroadditions.cable.StringLights.WATTS + " W").withStyle(ChatFormatting.GOLD))
                     .withStyle(ChatFormatting.GRAY));
         } else if (NozzleCables.isHose(event.getItemStack())) {
             event.getToolTip().add(1, Component.translatable("create_electro_additions.hose.tooltip")

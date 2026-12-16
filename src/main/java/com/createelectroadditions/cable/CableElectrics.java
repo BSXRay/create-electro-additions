@@ -52,6 +52,8 @@ public final class CableElectrics {
 
     private static final Map<NodeKey, Double> VOLTAGES = new ConcurrentHashMap<>();
     private static final Map<NodeKey, Double> CURRENTS = new ConcurrentHashMap<>();
+    // the same, for each conductor on its own: L1, N, L2, L3, data
+    private static final Map<NodeKey, double[]> CONDUCTOR_CURRENTS = new ConcurrentHashMap<>();
 
     private CableElectrics() {
     }
@@ -65,6 +67,7 @@ public final class CableElectrics {
     public static void forget(Level level, BlockPos pos) {
         VOLTAGES.remove(new NodeKey(level.dimension(), pos));
         CURRENTS.remove(new NodeKey(level.dimension(), pos));
+        CONDUCTOR_CURRENTS.remove(new NodeKey(level.dimension(), pos));
     }
 
     public static double voltage(Level level, BlockPos pos) {
@@ -74,13 +77,16 @@ public final class CableElectrics {
     // the most current any conductor of this nozzle carried in the last solve: through the wire or through the plug
     public static void recordCurrent(ServerLevel level, BlockPos pos, SimulationResults results) {
         double amps = 0.0;
+        double[] each = new double[CONDUCTORS];
         for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
             if (!cable.posA.equals(pos) && !cable.posB.equals(pos)) {
                 continue;
             }
             for (int i = 0; i < CONDUCTORS; i++) {
                 InWorldNodeConnection c = conductor(cable, i);
-                amps = Math.max(amps, currentThrough(results, c.node1(), c.node2()));
+                double a = currentThrough(results, c.node1(), c.node2());
+                amps = Math.max(amps, a);
+                each[i] = Math.max(each[i], a);
             }
         }
         if (level.getBlockEntity(pos) instanceof HoseNozzleBlockEntity nozzle) {
@@ -92,12 +98,21 @@ public final class CableElectrics {
                     if (contacts.nodes()[i] < 0) {
                         continue;
                     }
-                    amps = Math.max(amps, currentThrough(results, new InWorldNode(i, pos),
-                            new InWorldNode(contacts.nodes()[i], contacts.pos())));
+                    double a = currentThrough(results, new InWorldNode(i, pos),
+                            new InWorldNode(contacts.nodes()[i], contacts.pos()));
+                    amps = Math.max(amps, a);
+                    each[i] = Math.max(each[i], a);
                 }
             }
         }
+        CONDUCTOR_CURRENTS.put(new NodeKey(level.dimension(), pos.immutable()), each);
         CURRENTS.put(new NodeKey(level.dimension(), pos.immutable()), amps);
+    }
+
+    // the current on each conductor of this nozzle in the last solve, L1, N, L2, L3 and data
+    public static double[] conductorCurrents(Level level, BlockPos pos) {
+        double[] each = CONDUCTOR_CURRENTS.get(new NodeKey(level.dimension(), pos));
+        return each == null ? new double[CONDUCTORS] : each.clone();
     }
 
     public static double current(Level level, BlockPos pos) {
@@ -215,7 +230,8 @@ public final class CableElectrics {
             // the data pin's contact lets the computercraft addon's data cables through, see DataCables
             // a coupled plug passes data straight on too
             boolean dataPin = contacts != null && (level.getBlockState(contacts.pos()).getBlock() instanceof NozzleSocketBlock socket
-                    && socket.isData() || level.getBlockEntity(contacts.pos()) instanceof HoseNozzleBlockEntity);
+                    && socket.isData() || level.getBlockEntity(contacts.pos()) instanceof HoseNozzleBlockEntity
+                    || level.getBlockState(contacts.pos()).getBlock() instanceof com.createelectroadditions.socket.PowerStripBlock);
             // a plug coupled onto this one makes its contacts with this plug's conductors itself, they stay
             BlockPos coupledFrom = com.createelectroadditions.dock.PlugCoupling.coupledFrom(nozzle);
             for (int i = 0; i < CONDUCTORS; i++) {

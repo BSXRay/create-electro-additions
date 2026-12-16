@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [{ "item": "create_electro_additions:power_strip_physics" }],
+  "result": { "id": "create_electro_additions:power_strip", "count": 1 }
+}

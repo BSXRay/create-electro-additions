@@ -1,0 +1,23 @@
+{
+   "category" : "redstone",
+   "key" : {
+      "I" : {
+         "item" : "minecraft:iron_ingot"
+      },
+      "T" : {
+         "item" : "minecraft:iron_trapdoor"
+      },
+      "U" : {
+         "item" : "minecraft:bucket"
+      }
+   },
+   "pattern" : [
+      " T ",
+      "IUI"
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:hose_connector"
+   },
+   "type" : "minecraft:crafting_shaped"
+}

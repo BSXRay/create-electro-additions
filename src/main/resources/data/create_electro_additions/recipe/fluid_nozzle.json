@@ -1,0 +1,23 @@
+{
+   "category" : "redstone",
+   "key" : {
+      "A" : {
+         "item" : "create:andesite_alloy"
+      },
+      "I" : {
+         "item" : "minecraft:iron_ingot"
+      },
+      "U" : {
+         "item" : "minecraft:bucket"
+      }
+   },
+   "pattern" : [
+      " U ",
+      "IAI"
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:fluid_nozzle"
+   },
+   "type" : "minecraft:crafting_shaped"
+}

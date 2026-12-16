@@ -1,0 +1,39 @@
+{
+   "multipart" : [
+      {
+         "apply" : {
+            "model" : "create_electro_additions:block/hatch/industrial/power_strip"
+         },
+         "when" : {
+            "facing" : "north"
+         }
+      },
+      {
+         "apply" : {
+            "model" : "create_electro_additions:block/hatch/industrial/power_strip",
+            "y" : 90
+         },
+         "when" : {
+            "facing" : "east"
+         }
+      },
+      {
+         "apply" : {
+            "model" : "create_electro_additions:block/hatch/industrial/power_strip",
+            "y" : 180
+         },
+         "when" : {
+            "facing" : "south"
+         }
+      },
+      {
+         "apply" : {
+            "model" : "create_electro_additions:block/hatch/industrial/power_strip",
+            "y" : 270
+         },
+         "when" : {
+            "facing" : "west"
+         }
+      }
+   ]
+}

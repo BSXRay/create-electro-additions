@@ -1,0 +1,155 @@
+{
+   "credit" : "Made with Blockbench",
+   "elements" : [
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "east" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "north" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "south" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "up" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "west" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            }
+         },
+         "from" : [
+            7.3,
+            11.25,
+            11.3
+         ],
+         "name" : "hub",
+         "to" : [
+            8.7,
+            11.75,
+            12.7
+         ]
+      },
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "east" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "north" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "south" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "up" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            },
+            "west" : {
+               "texture" : "#strip",
+               "uv" : [
+                  4,
+                  4,
+                  8,
+                  8
+               ]
+            }
+         },
+         "from" : [
+            7.55,
+            11.75,
+            10.75
+         ],
+         "name" : "handle",
+         "to" : [
+            8.45,
+            12.35,
+            13.25
+         ]
+      }
+   ],
+   "render_type" : "minecraft:cutout",
+   "texture_size" : [
+      32,
+      32
+   ],
+   "textures" : {
+      "0" : "create_electro_additions:block/hatch/industrial/socket",
+      "meter" : "electroenergetics:block/panel_attachments/ammeter",
+      "particle" : "create_electro_additions:block/hatch/industrial/socket",
+      "pin" : "create_electro_additions:block/hose/winch/locking_nozzle",
+      "strip" : "create_electro_additions:block/hatch/industrial/power_strip"
+   }
+}

@@ -19,7 +19,7 @@ import java.util.UUID;
 // localA, localB: the first points from each plug in that plug's own space, so the client draws the wire right at a
 // plug moving along with the plug as it is drawn, instead of a tick behind it
 public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, BlockPos posA, UUID subB, BlockPos posB,
-                                float heat, int color, List<com.createelectroadditions.cable.CableTag> tags, int firstId, List<Vector3d> points, List<Vector3d> localA,
+                                float heat, int color, int flags, List<com.createelectroadditions.cable.CableTag> tags, int firstId, List<Vector3d> points, List<Vector3d> localA,
                                 List<Vector3d> localB) implements CustomPacketPayload {
 
     // the most points a wire is sent with, writing and reading agree on it
@@ -39,6 +39,7 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 buf.writeBlockPos(p.posB());
                 buf.writeFloat(p.heat());
                 buf.writeVarInt(p.color() + 1);
+                buf.writeVarInt(p.flags());
                 int tagCount = Math.min(p.tags().size(), com.createelectroadditions.cable.CableTag.MAX);
                 buf.writeVarInt(tagCount);
                 for (int i = 0; i < tagCount; i++) {
@@ -71,6 +72,7 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 BlockPos posB = buf.readBlockPos();
                 float heat = buf.readFloat();
                 int color = buf.readVarInt() - 1;
+                int flags = buf.readVarInt();
                 int tagCount = buf.readVarInt();
                 if (tagCount < 0 || tagCount > com.createelectroadditions.cable.CableTag.MAX) {
                     throw new io.netty.handler.codec.DecoderException("cable with " + tagCount + " tags");
@@ -90,12 +92,16 @@ public record CablePointsPacket(UUID id, int interpolationTick, UUID subA, Block
                 }
                 List<Vector3d> localA = readLocal(buf);
                 List<Vector3d> localB = readLocal(buf);
-                return new CablePointsPacket(id, tick, subA, posA, subB, posB, heat, color, tags, firstId, points, localA, localB);
+                return new CablePointsPacket(id, tick, subA, posA, subB, posB, heat, color, flags, tags, firstId, points, localA, localB);
             });
 
     public static CablePointsPacket removal(UUID id) {
-        return new CablePointsPacket(id, 0, id, BlockPos.ZERO, id, BlockPos.ZERO, 0f, -1, List.of(), Integer.MIN_VALUE, List.of(), List.of(), List.of());
+        return new CablePointsPacket(id, 0, id, BlockPos.ZERO, id, BlockPos.ZERO, 0f, -1, 0, List.of(), Integer.MIN_VALUE, List.of(), List.of(), List.of());
     }
+
+    // flags: string lights, and whether they shine
+    public static final int LIGHTS = 1;
+    public static final int LIT = 2;
 
     public static final int MAX_LOCAL = 16;
 

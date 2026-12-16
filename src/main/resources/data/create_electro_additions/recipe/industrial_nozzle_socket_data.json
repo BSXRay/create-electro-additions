@@ -1,0 +1,25 @@
+{
+   "category" : "redstone",
+   "ingredients" : [
+      {
+         "item" : "create_electro_additions:industrial_nozzle_socket"
+      },
+      {
+         "item" : "minecraft:redstone"
+      },
+      {
+         "item" : "minecraft:copper_ingot"
+      }
+   ],
+   "neoforge:conditions" : [
+      {
+         "modid" : "computercraft_cee_addon",
+         "type" : "neoforge:mod_loaded"
+      }
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:industrial_nozzle_socket_data"
+   },
+   "type" : "minecraft:crafting_shapeless"
+}

@@ -1,0 +1,21 @@
+{
+   "children" : {
+      "body" : {
+         "parent" : "create_electro_additions:block/hatch/industrial/power_strip"
+      },
+      "out1" : {
+         "parent" : "create_electro_additions:block/hatch/industrial/power_strip_switch_out1_on"
+      },
+      "out2" : {
+         "parent" : "create_electro_additions:block/hatch/industrial/power_strip_switch_out2_on"
+      },
+      "out3" : {
+         "parent" : "create_electro_additions:block/hatch/industrial/power_strip_switch_out3_on"
+      },
+      "switch" : {
+         "parent" : "create_electro_additions:block/hatch/industrial/power_strip_switch_main_on"
+      }
+   },
+   "loader" : "neoforge:composite",
+   "parent" : "minecraft:block/block"
+}

@@ -1,0 +1,27 @@
+{
+   "category" : "redstone",
+   "key" : {
+      "A" : {
+         "item" : "create:andesite_alloy"
+      },
+      "C" : {
+         "item" : "electroenergetics:connector"
+      },
+      "I" : {
+         "item" : "minecraft:iron_ingot"
+      },
+      "d" : {
+         "item" : "minecraft:red_dye"
+      }
+   },
+   "pattern" : [
+      " d ",
+      "ICI",
+      " A "
+   ],
+   "result" : {
+      "count" : 1,
+      "id" : "create_electro_additions:hose_nozzle"
+   },
+   "type" : "minecraft:crafting_shaped"
+}

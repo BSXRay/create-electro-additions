@@ -71,6 +71,8 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     // the socket this plug sat in when it was saved or when the socket unloaded under it. a reload brings both back as
     // new block entities, so the plug finds the socket again by position, see resumeDock
     @Nullable private BlockPos pendingSocket;
+    // which seat on the block at pendingSocket, see PlugSeatHost
+    private int pendingPort;
     private long pendingUntil = -1;
     // a few ticks after it is plugged in or wired up, the first current through it arcs, see watchForArc
     private long arcWatchUntil = -1;
@@ -418,13 +420,15 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
             return;
         }
         NozzleDockService.register(this);
-        if (dockedTarget instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity socket && socket.isRemoved()) {
-            BlockPos seat = socket.getBlockPos();
+        if (dockedTarget instanceof com.createelectroadditions.dock.PlugSeat held && held.seatHost().isRemoved()) {
+            BlockPos seat = held.seatHost().getBlockPos();
+            int port = held.seatIndex();
             // unloaded, not broken: the socket comes back as a new block entity, wait for it instead of dropping out
-            if (!level.isLoaded(seat) || level.getBlockEntity(seat) instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity) {
+            if (!level.isLoaded(seat) || level.getBlockEntity(seat) instanceof com.createelectroadditions.dock.PlugSeatHost) {
                 releaseDockConstraint();
                 dockedTarget = null;
                 pendingSocket = seat;
+                pendingPort = port;
                 pendingUntil = -1;
             }
         }
@@ -471,12 +475,13 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         }
         if (level.isLoaded(seat)) {
             pendingSocket = null;
-            if (level.getBlockEntity(seat) instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity socket
-                    && !socket.isRemoved() && socket.relink(this)) {
-                SubLevel hatchSub = Sable.HELPER.getContaining(socket);
+            com.createelectroadditions.dock.PlugSeat socket = level.getBlockEntity(seat) instanceof com.createelectroadditions.dock.PlugSeatHost host
+                    && !((net.minecraft.world.level.block.entity.BlockEntity) host).isRemoved() ? host.relinkSeat(pendingPort, this) : null;
+            if (socket != null) {
+                SubLevel hatchSub = Sable.HELPER.getContaining(socket.seatHost());
                 dockedTarget = socket;
                 hatchSubLevelId = hatchSub == null ? null : hatchSub.getUniqueId();
-                Vec3 anchor = socket.dockAnchorLocal();
+                Vec3 anchor = socket.seatAnchorLocal();
                 dockPoint.set(anchor.x, anchor.y, anchor.z);
                 dockOrientation.set(socket.getDockOrientation());
                 dockTargetOrient.set(dockOrientation);
@@ -643,10 +648,11 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
-        BlockPos seat = pendingSocket != null ? pendingSocket
-                : dockedTarget instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity socket ? socket.getBlockPos() : null;
+        com.createelectroadditions.dock.PlugSeat held = dockedTarget instanceof com.createelectroadditions.dock.PlugSeat s ? s : null;
+        BlockPos seat = pendingSocket != null ? pendingSocket : held != null ? held.seatHost().getBlockPos() : null;
         if (!clientPacket && seat != null) {
             tag.putLong("DockSocket", seat.asLong());
+            tag.putInt("DockPort", pendingSocket != null ? pendingPort : held.seatIndex());
         }
         if (clientPacket) {
             tag.putBoolean("Grabbed", lastSyncedGrabbed);
@@ -663,6 +669,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         super.read(tag, registries, clientPacket);
         if (!clientPacket && tag.contains("DockSocket")) {
             pendingSocket = BlockPos.of(tag.getLong("DockSocket"));
+            pendingPort = tag.getInt("DockPort");
             pendingUntil = -1;
         }
         if (clientPacket) {

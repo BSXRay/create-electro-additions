@@ -15,6 +15,13 @@ public final class ModPartialModels {
     public static final PartialModel FLUID_NOZZLE_HANDLEBAR_LEFT = of("block/hose/fluid_nozzle_handlebar_left");
     public static final PartialModel FLUID_NOZZLE_HANDLEBAR_RIGHT = of("block/hose/fluid_nozzle_handlebar_right");
     public static final PartialModel LOCKING_NOZZLE_RING = of("block/hose/locking_nozzle_ring");
+    // the power strip's four switch handles, on and off: main, then the outputs
+    public static final PartialModel[] STRIP_SWITCH_ON = {of("block/hatch/industrial/power_strip_switch_main_on"),
+            of("block/hatch/industrial/power_strip_switch_out1_on"), of("block/hatch/industrial/power_strip_switch_out2_on"),
+            of("block/hatch/industrial/power_strip_switch_out3_on")};
+    public static final PartialModel[] STRIP_SWITCH_OFF = {of("block/hatch/industrial/power_strip_switch_main_off"),
+            of("block/hatch/industrial/power_strip_switch_out1_off"), of("block/hatch/industrial/power_strip_switch_out2_off"),
+            of("block/hatch/industrial/power_strip_switch_out3_off")};
     // the paper name tag clipped round a wire, from the computercraft electro energetics addon
     public static final PartialModel CABLE_NAME_TAG = of("block/cable/name_tag");
 

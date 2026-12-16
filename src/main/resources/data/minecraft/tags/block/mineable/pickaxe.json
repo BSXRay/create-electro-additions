@@ -6,6 +6,8 @@
     "create_electro_additions:hose_connector",
     "create_electro_additions:fluid_nozzle",
     "create_electro_additions:locking_nozzle",
+    "create_electro_additions:power_strip",
+    "create_electro_additions:power_strip_physics",
     { "id": "create_electro_additions:industrial_nozzle_socket_data", "required": false },
     { "id": "create_electro_additions:industrial_nozzle_socket_three_phase_data", "required": false }
   ]

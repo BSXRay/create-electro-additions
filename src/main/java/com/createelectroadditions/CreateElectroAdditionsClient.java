@@ -75,6 +75,7 @@ public class CreateElectroAdditionsClient {
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModRegistry.HOSE_NOZZLE_BE.get(), HoseNozzleRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.POWER_STRIP_BE.get(), com.createelectroadditions.socket.PowerStripRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.FLUID_NOZZLE_BE.get(), HoseNozzleRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.NOZZLE_SOCKET_BE.get(), NozzleSocketRenderer::new);
     }
