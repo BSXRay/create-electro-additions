@@ -64,3 +64,11 @@ type="optional"
 versionRange="[0.6,)"
 ordering="AFTER"
 side="BOTH"
+
+# the DATA sockets carry signals of the computercraft addon's electric computers
+[[dependencies.create_electro_additions]]
+modId="computercraft_cee_addon"
+type="optional"
+versionRange="[1.0,)"
+ordering="AFTER"
+side="BOTH"

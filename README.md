@@ -26,7 +26,7 @@ An addon for [Create: Electro Energetics](https://github.com/george8188625/Creat
 | Create | 6.0+ |
 | Create: Electro Energetics | 1.1.4+ |
 | Sable | 2.0.5+ |
-| Simulated, Power Grid | optional |
+| Simulated, Power Grid, ComputerCraft CEE Addon | optional |
 
 ## Setup
 
