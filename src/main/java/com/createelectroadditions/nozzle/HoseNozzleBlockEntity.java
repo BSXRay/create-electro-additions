@@ -7,6 +7,7 @@ import com.createelectroadditions.grab.GrabbableActor;
 import com.createelectroadditions.socket.NozzleDockService;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.PhysicsPipelineBody;
 import dev.ryanhcode.sable.api.physics.constraint.FixedConstraintConfiguration;
@@ -41,6 +42,10 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     private static final int UNDOCK_SAFETY_TICKS = 50;
     private static final int REDOCK_COOLDOWN_TICKS = 10;
     private static final double DOCK_LERP_STEP = 0.04;
+    private static final int RELINK_WAIT_TICKS = 200;
+    // a loose plug moving further than this in one physics step is checked against the ground ahead, see stopTunneling
+    private static final double SAFE_STEP = 0.25;
+    private static final double PLUG_RADIUS = 0.45;
 
     private static final float HANDLEBAR_FOLD_STEP = 0.125f;
     private static final float HANDLEBAR_GRAB_FOLD = 0.4f;
@@ -58,6 +63,14 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     private double dockLerp;
     @Nullable private PhysicsConstraintHandle dockConstraint;
     private int undockSafety;
+    // the socket this plug sat in when it was saved or when the socket unloaded under it. a reload brings both back as
+    // new block entities, so the plug finds the socket again by position, see resumeDock
+    @Nullable private BlockPos pendingSocket;
+    private long pendingUntil = -1;
+    // the last pose a loose plug had with no block between it and the pose before, see undoTunneling
+    @Nullable private Vec3 safeCenter;
+    private final Vector3d safePos = new Vector3d();
+    private final Quaterniond safeOrient = new Quaterniond();
     private long redockReadyTick;
 
     private boolean lastSyncedGrabbed;
@@ -169,7 +182,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     }
 
     public boolean isDocked() {
-        return dockedTarget != null;
+        return dockedTarget != null || pendingSocket != null;
     }
 
     // what this nozzle is docked on, null when loose
@@ -224,6 +237,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
             dockedTarget.onUndocked();
             dockedTarget = null;
         }
+        pendingSocket = null;
         hatchSubLevelId = null;
         if (level != null) {
             NozzleDockSounds.undocked(level, worldPosition, isFluid());
@@ -244,11 +258,32 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
             return;
         }
         NozzleDockService.register(this);
+        if (dockedTarget instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity socket && socket.isRemoved()) {
+            BlockPos seat = socket.getBlockPos();
+            // unloaded, not broken: the socket comes back as a new block entity, wait for it instead of dropping out
+            if (!level.isLoaded(seat) || level.getBlockEntity(seat) instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity) {
+                releaseDockConstraint();
+                dockedTarget = null;
+                pendingSocket = seat;
+                pendingUntil = -1;
+            }
+        }
+        if (pendingSocket != null) {
+            resumeDock(level, handle);
+            if (pendingSocket != null) {
+                return;
+            }
+        }
         if (dockedTarget != null && !dockedTarget.isDockPresent()) {
             forceUndock();
         }
         // a plug another plug is coupled onto is locked as much as the one on it: both put their handlebars down
         setPowered(subLevel, isDocked() || com.createelectroadditions.dock.PlugCoupling.isPartner(this));
+        if (isDocked()) {
+            safeCenter = null;
+        } else if (undoTunneling(subLevel, handle, level)) {
+            return;
+        }
         if (isDocked()) {
             if (undockSafety > 0) {
                 undockSafety--;
@@ -256,8 +291,112 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
             maintainDockConstraint(subLevel);
             return;
         }
+        if (grabbers.isEmpty()) {
+            stopTunneling(subLevel, handle, timeStep, level);
+        }
         spray.push(subLevel, handle, timeStep);
         driveGrabs(subLevel, level);
+    }
+
+    private void resumeDock(ServerLevel level, RigidBodyHandle handle) {
+        BlockPos seat = pendingSocket;
+        if (pendingUntil < 0) {
+            pendingUntil = level.getGameTime() + RELINK_WAIT_TICKS;
+        }
+        if (level.isLoaded(seat)) {
+            pendingSocket = null;
+            if (level.getBlockEntity(seat) instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity socket
+                    && !socket.isRemoved() && socket.relink(this)) {
+                SubLevel hatchSub = Sable.HELPER.getContaining(socket);
+                dockedTarget = socket;
+                hatchSubLevelId = hatchSub == null ? null : hatchSub.getUniqueId();
+                Vec3 anchor = socket.dockAnchorLocal();
+                dockPoint.set(anchor.x, anchor.y, anchor.z);
+                dockOrientation.set(socket.getDockOrientation());
+                dockTargetOrient.set(dockOrientation);
+                // straight back into the seat it was saved in, no pull-in
+                dockCaptured = true;
+                dockLerp = 1.0;
+                undockSafety = 0;
+                setChanged();
+            }
+            return;
+        }
+        if (level.getGameTime() >= pendingUntil) {
+            pendingSocket = null;
+            return;
+        }
+        // keep still where it was saved until the socket's chunk or sub-level has loaded
+        handle.addLinearAndAngularVelocity(handle.getLinearVelocity(new Vector3d()).negate(),
+                handle.getAngularVelocity(new Vector3d()).negate());
+    }
+
+    // a hard push, a physics staff's say, can carry the plug through a block within one step, too fast to brake for. it then
+    // goes back to where it was before that step, stopped
+    private boolean undoTunneling(ServerSubLevel subLevel, RigidBodyHandle handle, ServerLevel level) {
+        Vec3 now = worldCenter(subLevel);
+        if (safeCenter != null) {
+            Vec3 moved = now.subtract(safeCenter);
+            double length = moved.length();
+            Vec3 dir = length > 1.0e-6 ? moved.scale(1.0 / length) : Vec3.ZERO;
+            // a plug already sitting in a block, a slab or a snow layer, is left to the physics
+            if (length > SAFE_STEP && groundAhead(level, safeCenter, dir, 0.0) < 0 && groundAhead(level, safeCenter, dir, length) >= 0) {
+                handle.teleport(safePos, safeOrient);
+                handle.addLinearAndAngularVelocity(handle.getLinearVelocity(new Vector3d()).negate(),
+                        handle.getAngularVelocity(new Vector3d()).negate());
+                return true;
+            }
+        }
+        safeCenter = now;
+        safePos.set(subLevel.logicalPose().position());
+        safeOrient.set(subLevel.logicalPose().orientation());
+        return false;
+    }
+
+    // sable has no continuous collision: a plug falling fast enough moves through the ground in a single step. when
+    // the ground is closer than its next steps would carry it, slow it to just reach the ground
+    private void stopTunneling(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep, ServerLevel level) {
+        Vector3d v = handle.getLinearVelocity(new Vector3d());
+        double speed = v.length();
+        if (speed * timeStep < SAFE_STEP) {
+            return;
+        }
+        Vec3 from = worldCenter(subLevel);
+        Vec3 dir = new Vec3(v.x / speed, v.y / speed, v.z / speed);
+        double ahead = speed * timeStep * 3.0 + PLUG_RADIUS;
+        double hit = groundAhead(level, from, dir, ahead);
+        if (hit < 0) {
+            return;
+        }
+        double room = Math.max(0.0, hit - PLUG_RADIUS);
+        double allowed = Math.max(room / timeStep, SAFE_STEP / timeStep * 0.5);
+        if (allowed < speed) {
+            handle.addLinearAndAngularVelocity(new Vector3d(v).mul(allowed / speed - 1.0), new Vector3d());
+        }
+    }
+
+    // how far along the ray the first solid block of the world is, -1 for none within reach. not level.clip: with sable that
+    // also hits sub-levels, the falling plug itself first, and reports the hit in plot coordinates
+    private static double groundAhead(ServerLevel level, Vec3 from, Vec3 dir, double reach) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (double t = 0.0; t <= reach; t += 0.125) {
+            double x = from.x + dir.x * t, y = from.y + dir.y * t, z = from.z + dir.z * t;
+            pos.set(Mth.floor(x), Mth.floor(y), Mth.floor(z));
+            if (!level.isLoaded(pos)) {
+                return -1;
+            }
+            net.minecraft.world.phys.shapes.VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
+            if (shape.isEmpty()) {
+                continue;
+            }
+            double lx = x - pos.getX(), ly = y - pos.getY(), lz = z - pos.getZ();
+            for (net.minecraft.world.phys.AABB box : shape.toAabbs()) {
+                if (box.inflate(1.0e-3).contains(lx, ly, lz)) {
+                    return t;
+                }
+            }
+        }
+        return -1;
     }
 
     private void releaseDockConstraint() {
@@ -328,9 +467,21 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         return List.of();
     }
 
+    // broken, not unloaded: let the socket go at once instead of waiting for this plug to come back
+    @Override
+    public void destroy() {
+        super.destroy();
+        forceUndock();
+    }
+
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        BlockPos seat = pendingSocket != null ? pendingSocket
+                : dockedTarget instanceof com.createelectroadditions.socket.NozzleSocketBlockEntity socket ? socket.getBlockPos() : null;
+        if (!clientPacket && seat != null) {
+            tag.putLong("DockSocket", seat.asLong());
+        }
         if (clientPacket) {
             tag.putBoolean("Grabbed", lastSyncedGrabbed);
         }
@@ -339,6 +490,10 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
+        if (!clientPacket && tag.contains("DockSocket")) {
+            pendingSocket = BlockPos.of(tag.getLong("DockSocket"));
+            pendingUntil = -1;
+        }
         if (clientPacket) {
             clientGrabbed = tag.getBoolean("Grabbed");
         }

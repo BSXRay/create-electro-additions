@@ -27,10 +27,12 @@ import java.util.List;
 public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockable {
 
     private static final int CLOSE_AFTER_UNDOCK_TICKS = 10;
+    private static final int RELINK_WAIT_TICKS = 200;
 
     private long closeAt = -1;
     private boolean docked;
     @Nullable private HoseNozzleBlockEntity dockedNozzle;
+    private long relinkUntil = -1;
 
     public final LerpedFloat lid = LerpedFloat.linear().startWithValue(0);
 
@@ -92,7 +94,19 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
         if (level == null || level.isClientSide) {
             return;
         }
-        DockPolling.maybeUndock(docked, dockedNozzle, n -> !n.isRemoved() && n.isDocked(), this::onUndocked);
+        if (docked && (dockedNozzle == null || dockedNozzle.isRemoved())) {
+            // after a reload, or while the plug's sub-level is unloaded, the plug comes back as a new block entity and
+            // finds this socket again, see HoseNozzleBlockEntity.resumeDock. it is let go only if it never does
+            if (relinkUntil < 0) {
+                relinkUntil = level.getGameTime() + RELINK_WAIT_TICKS;
+            } else if (level.getGameTime() >= relinkUntil) {
+                relinkUntil = -1;
+                onUndocked();
+            }
+        } else {
+            relinkUntil = -1;
+            DockPolling.maybeUndock(docked, dockedNozzle, n -> !n.isRemoved() && n.isDocked(), this::onUndocked);
+        }
         if (isFluid() && !buffer.isEmpty()) {
             com.createelectroadditions.fluid.HoseFluidPassage.emptyBuffer(this);
         }
@@ -139,7 +153,7 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     }
 
     // the plug goes in at the collar's mouth, which leans down and away from the lid hinge
-    private Vec3 dockAnchorLocal() {
+    public Vec3 dockAnchorLocal() {
         BlockState state = getBlockState();
         return Vec3.atCenterOf(worldPosition).add(NozzleSocketBlock.mouth(
                 state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE), tilt()));
@@ -187,6 +201,21 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     public DockContacts contacts() {
         return new DockContacts(worldPosition, getBlockState().getBlock() instanceof NozzleSocketBlock socket
                 ? socket.plugContacts() : new int[]{0, 1});
+    }
+
+    // a plug that sat here before a reload takes its seat back. false when another plug has it or the socket shut
+    public boolean relink(HoseNozzleBlockEntity nozzle) {
+        if (dockedNozzle != null && !dockedNozzle.isRemoved() && dockedNozzle != nozzle) {
+            return false;
+        }
+        if (!docked && !canDock()) {
+            return false;
+        }
+        docked = true;
+        dockedNozzle = nozzle;
+        relinkUntil = -1;
+        setChanged();
+        return true;
     }
 
     @Override
