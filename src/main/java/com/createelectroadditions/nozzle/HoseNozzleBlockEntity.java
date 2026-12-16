@@ -46,6 +46,11 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     // a loose plug moving further than this in one physics step is checked against the ground ahead, see stopTunneling
     private static final double SAFE_STEP = 0.25;
     private static final double PLUG_RADIUS = 0.45;
+    public static final float LOCK_DEGREES = 90.0f;
+    private static final float RING_STEP = 6.0f;
+    // how far the ring screws forward when locked, in pixels: onto the socket's collar, or to the front of a coupled pair
+    private static final float REACH_SOCKET = 2.5f;
+    private static final float REACH_COUPLED = 3.5f;
 
     private static final float HANDLEBAR_FOLD_STEP = 0.125f;
     private static final float HANDLEBAR_GRAB_FOLD = 0.4f;
@@ -69,6 +74,20 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     private long pendingUntil = -1;
     // a few ticks after it is plugged in or wired up, the first current through it arcs, see watchForArc
     private long arcWatchUntil = -1;
+    // the locking plug's ring: turned to locked it holds the plug in its socket, see isLocking
+    private boolean locked;
+    // client only: the ring's turn in degrees, chasing locked or unlocked
+    private float ringAngle;
+    private float lastRingAngle;
+    // while a player has the ring open the plug can't slip out, see LockRingPacket.HOLD
+    private long ringHeldUntil = -1;
+    private volatile Vector3d pullDir;
+    private volatile double pullExcess;
+    private volatile long pullTick = -1;
+    private static final double PULL_RATE = 10.0;
+    private static final double MAX_PULL_SPEED = 12.0;
+    // client only: how far the ring screws forward, see REACH_SOCKET
+    private float ringReach = REACH_SOCKET;
     // the last pose a loose plug had with no block between it and the pose before, see undoTunneling
     @Nullable private Vec3 safeCenter;
     private final Vector3d safePos = new Vector3d();
@@ -108,6 +127,85 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     }
 
     // closing the circuit under load arcs too. the current only shows up after the next solve, so it is watched for a moment
+    // the industrial plug with a lock ring instead of handlebars, it fits only the locking socket
+    public boolean isLocking() {
+        return getBlockState().getBlock() instanceof HoseNozzleBlock block && block.locking();
+    }
+
+    // the ring's slide toward the plug's front as it turns, in blocks
+    public float getRingSlide(float partialTicks) {
+        return getRingAngle(partialTicks) / LOCK_DEGREES * ringReach / 16.0f;
+    }
+
+    // the plug coupled onto this one, or the one this one is coupled onto
+    @Nullable
+    public HoseNozzleBlockEntity coupledPeer() {
+        if (dockedTarget instanceof com.createelectroadditions.dock.PlugCoupling coupling) {
+            return coupling.partner();
+        }
+        BlockPos from = com.createelectroadditions.dock.PlugCoupling.coupledFrom(this);
+        return from != null && level != null && level.getBlockEntity(from) instanceof HoseNozzleBlockEntity peer ? peer : null;
+    }
+
+    // pulled out of its socket by its cable: never while locked, or while a player has the ring open
+    public boolean canSlip(long now) {
+        return !locked && undockSafety <= 0 && now >= ringHeldUntil;
+    }
+
+    // the pull of a cable pulled out to its full length, set each server tick, see NozzleCables.tension
+    public void setPull(@Nullable Vector3d dir, double excess, long tick) {
+        pullDir = dir;
+        pullExcess = excess;
+        pullTick = tick;
+    }
+
+    private void applyPull(ServerLevel level, RigidBodyHandle handle) {
+        Vector3d dir = pullDir;
+        if (dir == null || level.getGameTime() - pullTick > 1) {
+            return;
+        }
+        // no further away along the cable, and drawn back in by how far it is over
+        Vector3d v = handle.getLinearVelocity(new Vector3d());
+        double along = v.dot(dir);
+        double want = Math.min(pullExcess * PULL_RATE, MAX_PULL_SPEED);
+        if (along < want) {
+            handle.addLinearAndAngularVelocity(new Vector3d(dir).mul(want - along), new Vector3d());
+        }
+    }
+
+    public void holdRing(long until) {
+        ringHeldUntil = until;
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    public float getRingAngle(float partialTicks) {
+        return Mth.lerp(partialTicks, lastRingAngle, ringAngle);
+    }
+
+    // turned by a player in LockRingScreen, only while it sits in its socket
+    public void setLocked(boolean locked) {
+        if (this.locked == locked || !isLocking() || !(isDocked() || com.createelectroadditions.dock.PlugCoupling.isPartner(this)) || level == null) {
+            return;
+        }
+        this.locked = locked;
+        // a coupled pair locks as one: both rings turn
+        HoseNozzleBlockEntity peer = coupledPeer();
+        if (peer != null && peer.isLocking() && peer.locked != locked) {
+            peer.locked = locked;
+            peer.setChanged();
+            peer.sendData();
+        }
+        level.playSound(null, worldPosition, locked ? com.george_vi.electroenergetics.CEESoundEvents.CONTACT_CLOSE.get() : com.george_vi.electroenergetics.CEESoundEvents.CONTACT_OPEN.get(),
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.7f, locked ? 1.3f : 1.15f);
+        level.playSound(null, worldPosition, net.minecraft.sounds.SoundEvents.IRON_TRAPDOOR_CLOSE,
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.2f, locked ? 1.9f : 1.6f);
+        setChanged();
+        sendData();
+    }
+
     public void watchForArc() {
         if (level != null && !isFluid()) {
             arcWatchUntil = level.getGameTime() + 10;
@@ -136,6 +234,9 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     }
 
     private void tickHandlebars() {
+        lastRingAngle = ringAngle;
+        float ringTarget = locked ? LOCK_DEGREES : 0.0f;
+        ringAngle += Mth.clamp(ringTarget - ringAngle, -RING_STEP, RING_STEP);
         lastHandlebarFold = handlebarFold;
         float target = getBlockState().getValue(HoseNozzleBlock.POWERED) ? 1.0f
                 : clientGrabbed ? HANDLEBAR_GRAB_FOLD : 0.0f;
@@ -230,7 +331,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     }
 
     public boolean canUndock() {
-        return isDocked() && undockSafety <= 0;
+        return isDocked() && undockSafety <= 0 && !locked;
     }
 
     public boolean canRedock(long gameTime) {
@@ -241,6 +342,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         if (isDocked()) {
             return;
         }
+        java.util.List<UUID> hands = new java.util.ArrayList<>(grabbers.keySet());
         clearGrabs();
         dockedTarget = hatch;
         hatchSubLevelId = hatchSub == null ? null : hatchSub.getUniqueId();
@@ -252,10 +354,34 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
             NozzleDockSounds.docked(level, worldPosition, isFluid());
         }
         watchForArc();
+
+        // coupled onto another plug: whoever holds that one pushed them together too
+        HoseNozzleBlockEntity partner = hatch instanceof com.createelectroadditions.dock.PlugCoupling coupling ? coupling.partner() : null;
+        if (partner != null) {
+            hands.addAll(partner.grabbers().keySet());
+        }
+        HoseNozzleBlockEntity ringPlug = isLocking() ? this : partner != null && partner.isLocking() ? partner : null;
+        if (ringPlug != null && level instanceof ServerLevel server) {
+            // pushed in by hand: the ring comes up for whoever held it, see LockRingScreen
+            locked = false;
+            sendData();
+            if (partner != null && partner.locked) {
+                partner.locked = false;
+                partner.sendData();
+            }
+            ringHeldUntil = level.getGameTime() + 60;
+            for (UUID hand : new java.util.LinkedHashSet<>(hands)) {
+                if (server.getPlayerByUUID(hand) instanceof net.minecraft.server.level.ServerPlayer player) {
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                            new com.createelectroadditions.network.OpenLockRingPacket(ringPlug.getBlockPos()));
+                }
+            }
+        }
         setChanged();
     }
 
     public void forceUndock() {
+        locked = false;
         undockSafety = 0;
         undock(level == null ? 0L : level.getGameTime());
     }
@@ -311,6 +437,11 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         }
         // a plug another plug is coupled onto is locked as much as the one on it: both put their handlebars down
         setPowered(subLevel, isDocked() || com.createelectroadditions.dock.PlugCoupling.isPartner(this));
+        // a lock with nothing left to hold opens again
+        if (locked && !isDocked() && !com.createelectroadditions.dock.PlugCoupling.isPartner(this)) {
+            locked = false;
+            sendData();
+        }
         if (isDocked()) {
             safeCenter = null;
         } else if (undoTunneling(subLevel, handle, level)) {
@@ -328,6 +459,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         }
         spray.push(subLevel, handle, timeStep);
         driveGrabs(subLevel, level);
+        applyPull(level, handle);
     }
 
     private void resumeDock(ServerLevel level, RigidBodyHandle handle) {
@@ -517,6 +649,11 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         if (clientPacket) {
             tag.putBoolean("Grabbed", lastSyncedGrabbed);
         }
+        tag.putBoolean("Locked", locked);
+        if (clientPacket) {
+            tag.putFloat("RingReach", dockedTarget instanceof com.createelectroadditions.dock.PlugCoupling
+                    || com.createelectroadditions.dock.PlugCoupling.isPartner(this) ? REACH_COUPLED : REACH_SOCKET);
+        }
     }
 
     @Override
@@ -528,6 +665,10 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         }
         if (clientPacket) {
             clientGrabbed = tag.getBoolean("Grabbed");
+        }
+        locked = tag.getBoolean("Locked");
+        if (clientPacket && tag.contains("RingReach")) {
+            ringReach = tag.getFloat("RingReach");
         }
     }
 }

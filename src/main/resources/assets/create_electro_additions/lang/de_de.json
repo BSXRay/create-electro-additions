@@ -1,6 +1,12 @@
 {
   "itemGroup.create_electro_additions": "Create Electro Additions",
-  "block.create_electro_additions.hose_nozzle": "Stecker",
+  "block.create_electro_additions.hose_nozzle": "Sicherheitsstecker",
+  "block.create_electro_additions.locking_nozzle": "Verriegelungsstecker",
+  "create_electro_additions.lock.title": "Verriegelungsring",
+  "create_electro_additions.lock.locked": "Verriegelt",
+  "create_electro_additions.lock.unlocked": "Entriegelt",
+  "create_electro_additions.lock.hint": "Ring mit der Maus drehen. Esc lässt ihn, wie er ist",
+  "create_electro_additions.lock.still_locked": "Der Stecker ist verriegelt, schleichen und rechtsklicken, um den Ring zu drehen",
   "block.create_electro_additions.industrial_nozzle_socket": "Steckdose",
   "block.create_electro_additions.industrial_nozzle_socket_three_phase": "Drehstrom-Steckdose",
   "block.create_electro_additions.industrial_nozzle_socket_data": "DATA-Steckdose",

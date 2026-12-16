@@ -19,12 +19,16 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
 
     private final TransformedInstance left;
     private final TransformedInstance right;
+    // the locking plug's ring in place of the handlebars, see HoseNozzleBlockEntity.isLocking
+    private final TransformedInstance ring;
 
     public HoseNozzleVisual(VisualizationContext ctx, HoseNozzleBlockEntity be, float partialTick) {
         super(ctx, be, partialTick);
         be.visualized = true;
-        left = instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_LEFT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT);
-        right = instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_RIGHT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT);
+        boolean locking = be.isLocking();
+        left = locking ? null : instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_LEFT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT);
+        right = locking ? null : instance(be.isFluid() ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_RIGHT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_RIGHT);
+        ring = locking ? instance(ModPartialModels.LOCKING_NOZZLE_RING) : null;
         animate(partialTick);
     }
 
@@ -46,8 +50,18 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
     }
 
     private void animate(float partialTick) {
-        float fold = blockEntity.getHandlebarFold(partialTick);
         int light = LevelRenderer.getLightColor(level, pos);
+        if (ring != null) {
+            ring.setIdentityTransform()
+                    .translate(visualPos.getX(), visualPos.getY(), visualPos.getZ())
+                    .translate(0.5f, -blockEntity.getRingSlide(partialTick), 0.5f)
+                    .rotateYDegrees(-blockEntity.getRingAngle(partialTick))
+                    .translate(-0.5f, 0.0f, -0.5f);
+            ring.light(light);
+            ring.setChanged();
+            return;
+        }
+        float fold = blockEntity.getHandlebarFold(partialTick);
         swing(left, HoseNozzleHandlebars.LEFT_PIVOT_X, -HoseNozzleHandlebars.RETRACT_DEGREES * fold, light);
         swing(right, HoseNozzleHandlebars.RIGHT_PIVOT_X, HoseNozzleHandlebars.RETRACT_DEGREES * fold, light);
     }
@@ -69,14 +83,22 @@ public class HoseNozzleVisual extends AbstractBlockEntityVisual<HoseNozzleBlockE
 
     @Override
     public void collectCrumblingInstances(Consumer<Instance> consumer) {
-        consumer.accept(left);
-        consumer.accept(right);
+        if (ring != null) {
+            consumer.accept(ring);
+        } else {
+            consumer.accept(left);
+            consumer.accept(right);
+        }
     }
 
     @Override
     protected void _delete() {
         blockEntity.visualized = false;
-        left.delete();
-        right.delete();
+        if (ring != null) {
+            ring.delete();
+        } else {
+            left.delete();
+            right.delete();
+        }
     }
 }

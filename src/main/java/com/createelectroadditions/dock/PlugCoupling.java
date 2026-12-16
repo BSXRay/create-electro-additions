@@ -61,7 +61,8 @@ public final class PlugCoupling implements IDockable {
     // upside down to the partner, contact face against contact face
     @Override
     public Quaterniond getDockOrientation() {
-        return new Quaterniond().rotationX(Math.PI);
+        // turned over about z, not x: both plugs keep +z on the same side, so locked rings point the same way
+        return new Quaterniond().rotationZ(Math.PI);
     }
 
     @Override
@@ -97,6 +98,10 @@ public final class PlugCoupling implements IDockable {
     // pulls two coupled plugs apart, whichever of the two was clicked: the one on top lets go and both fly a little
     // way apart along the line through them
     public static void uncouple(ServerLevel level, HoseNozzleBlockEntity clicked) {
+        // a locked pair doesn't come apart, its rings have to be turned open first
+        if (clicked.isLocked()) {
+            return;
+        }
         HoseNozzleBlockEntity docked = null;
         HoseNozzleBlockEntity partner = null;
         if (clicked.dockedTarget() instanceof PlugCoupling coupling) {

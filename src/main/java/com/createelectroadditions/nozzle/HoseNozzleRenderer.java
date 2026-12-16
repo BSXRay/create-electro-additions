@@ -22,6 +22,13 @@ public class HoseNozzleRenderer extends SafeBlockEntityRenderer<HoseNozzleBlockE
         if (be.visualized) return;
 
         BlockState state = be.getBlockState();
+        if (be.isLocking()) {
+            // the lock ring turns about the plug's axis, it has no handlebars
+            SuperByteBuffer ring = CachedBuffers.partial(ModPartialModels.LOCKING_NOZZLE_RING, state);
+            ring.translate(0.5f, -be.getRingSlide(partialTicks), 0.5f).rotateYDegrees(-be.getRingAngle(partialTicks)).translate(-0.5f, 0.0f, -0.5f);
+            ring.light(light).renderInto(ms, buffer.getBuffer(RenderType.cutout()));
+            return;
+        }
         float fold = be.getHandlebarFold(partialTicks);
         boolean fluid = be.isFluid();
         bar(ms, buffer, state, light, fluid ? ModPartialModels.FLUID_NOZZLE_HANDLEBAR_LEFT : ModPartialModels.HOSE_NOZZLE_HANDLEBAR_LEFT,

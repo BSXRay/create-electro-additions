@@ -14,6 +14,7 @@ public final class ModPartialModels {
     public static final PartialModel HOSE_NOZZLE_HANDLEBAR_RIGHT = of("block/hose/nozzle_handlebar_right");
     public static final PartialModel FLUID_NOZZLE_HANDLEBAR_LEFT = of("block/hose/fluid_nozzle_handlebar_left");
     public static final PartialModel FLUID_NOZZLE_HANDLEBAR_RIGHT = of("block/hose/fluid_nozzle_handlebar_right");
+    public static final PartialModel LOCKING_NOZZLE_RING = of("block/hose/locking_nozzle_ring");
     // the paper name tag clipped round a wire, from the computercraft electro energetics addon
     public static final PartialModel CABLE_NAME_TAG = of("block/cable/name_tag");
 

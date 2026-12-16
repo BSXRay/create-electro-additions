@@ -62,15 +62,17 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
     public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
 
+    // how far the hitbox stands off its face, kept low so a plug brought in by hand doesn't bump it
+    private static final double DEPTH = 5.0 / 16.0;
     private static final VoxelShape[] SHAPES = new VoxelShape[6];
 
     static {
-        SHAPES[Direction.DOWN.get3DDataValue()] = Shapes.box(0.15625, 0.0, 0.15625, 0.84375, 0.5, 0.84375);
-        SHAPES[Direction.UP.get3DDataValue()] = Shapes.box(0.15625, 0.5, 0.15625, 0.84375, 1.0, 0.84375);
-        SHAPES[Direction.NORTH.get3DDataValue()] = Shapes.box(0.15625, 0.15625, 0.0, 0.84375, 0.84375, 0.5);
-        SHAPES[Direction.SOUTH.get3DDataValue()] = Shapes.box(0.15625, 0.15625, 0.5, 0.84375, 0.84375, 1.0);
-        SHAPES[Direction.WEST.get3DDataValue()] = Shapes.box(0.0, 0.15625, 0.15625, 0.5, 0.84375, 0.84375);
-        SHAPES[Direction.EAST.get3DDataValue()] = Shapes.box(0.5, 0.15625, 0.15625, 1.0, 0.84375, 0.84375);
+        SHAPES[Direction.DOWN.get3DDataValue()] = Shapes.box(0.15625, 0.0, 0.15625, 0.84375, DEPTH, 0.84375);
+        SHAPES[Direction.UP.get3DDataValue()] = Shapes.box(0.15625, 1.0 - DEPTH, 0.15625, 0.84375, 1.0, 0.84375);
+        SHAPES[Direction.NORTH.get3DDataValue()] = Shapes.box(0.15625, 0.15625, 0.0, 0.84375, 0.84375, DEPTH);
+        SHAPES[Direction.SOUTH.get3DDataValue()] = Shapes.box(0.15625, 0.15625, 1.0 - DEPTH, 0.84375, 0.84375, 1.0);
+        SHAPES[Direction.WEST.get3DDataValue()] = Shapes.box(0.0, 0.15625, 0.15625, DEPTH, 0.84375, 0.84375);
+        SHAPES[Direction.EAST.get3DDataValue()] = Shapes.box(1.0 - DEPTH, 0.15625, 0.15625, 1.0, 0.84375, 0.84375);
     }
 
     // the pins on its connection bar, see SocketKind
@@ -166,6 +168,20 @@ public class NozzleSocketBlock extends Block implements IBE<NozzleSocketBlockEnt
         rotateX(v, -tilt);
         place(v, facing, hinge);
         return new Vec3(v[0], v[1], v[2]);
+    }
+
+    // the plug's whole turn in the mouth, the twist about its axis too: a locking plug's +z, where its locked mark
+    // sits, faces the lid hinge, so locked always looks the same at the socket, see HoseNozzleBlockEntity.isLocking
+    public static org.joml.Quaterniond mouthFrame(Direction facing, int hinge, float tilt) {
+        double[] x = {1.0, 0.0, 0.0};
+        double[] y = {0.0, 1.0, 0.0};
+        double[] z = {0.0, 0.0, 1.0};
+        for (double[] v : new double[][] {x, y, z}) {
+            rotateX(v, -tilt);
+            place(v, facing, hinge);
+        }
+        org.joml.Matrix3d m = new org.joml.Matrix3d(x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]);
+        return new org.joml.Quaterniond().setFromUnnormalized(m).normalize();
     }
 
     // the rotations mirror NozzleSocketRenderer, the lid hinge sits on the model's +z edge before they run

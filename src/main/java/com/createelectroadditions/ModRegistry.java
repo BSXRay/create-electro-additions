@@ -60,10 +60,15 @@ public final class ModRegistry {
             BLOCKS.register("hose_nozzle", () -> com.createelectroadditions.compat.powergrid.PowerGridCompat.nozzleBlock(metallic()));
     public static final DeferredHolder<Item, BlockItem> HOSE_NOZZLE_ITEM =
             ITEMS.registerSimpleBlockItem(HOSE_NOZZLE);
+    // the industrial plug with a lock ring: it only holds in a locking socket once the ring is turned to locked
+    public static final DeferredHolder<Block, HoseNozzleBlock> LOCKING_NOZZLE =
+            BLOCKS.register("locking_nozzle", () -> com.createelectroadditions.compat.powergrid.PowerGridCompat.nozzleBlock(metallic()));
+    public static final DeferredHolder<Item, BlockItem> LOCKING_NOZZLE_ITEM =
+            ITEMS.registerSimpleBlockItem(LOCKING_NOZZLE);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HoseNozzleBlockEntity>> HOSE_NOZZLE_BE =
             BLOCK_ENTITIES.register("hose_nozzle", () -> BlockEntityType.Builder.of(
                     (pos, state) -> com.createelectroadditions.compat.powergrid.PowerGridCompat.nozzleEntity(ModRegistry.HOSE_NOZZLE_BE.get(), pos, state),
-                    HOSE_NOZZLE.get()).build(null));
+                    HOSE_NOZZLE.get(), ModRegistry.LOCKING_NOZZLE.get()).build(null));
 
     public static final DeferredHolder<Block, NozzleSocketBlock> NOZZLE_SOCKET =
             BLOCKS.register("industrial_nozzle_socket", () -> new NozzleSocketBlock(metallic()));
@@ -178,6 +183,7 @@ public final class ModRegistry {
                             output.accept(NOZZLE_SOCKET_THREE_PHASE_DATA_ITEM.get());
                         }
                         output.accept(HOSE_NOZZLE_ITEM.get());
+                        output.accept(LOCKING_NOZZLE_ITEM.get());
                         output.accept(HOSE_CONNECTOR_ITEM.get());
                         output.accept(FLUID_NOZZLE_ITEM.get());
                         output.accept(FLUID_HOSE.get());

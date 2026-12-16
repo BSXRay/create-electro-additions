@@ -1,0 +1,5 @@
+{
+  "multipart": [
+    { "apply": { "model": "create_electro_additions:block/hose/locking_nozzle" } }
+  ]
+}

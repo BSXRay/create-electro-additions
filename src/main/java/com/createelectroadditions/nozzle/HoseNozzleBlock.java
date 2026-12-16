@@ -62,12 +62,18 @@ public class HoseNozzleBlock extends Block
         builder.add(POWERED, WATERLOGGED, COLOR);
     }
 
+    // the locking plug: an industrial plug with a lock ring instead of handlebars, see HoseNozzleBlockEntity.isLocked
+    public boolean locking() {
+        return ModRegistry.LOCKING_NOZZLE.isBound() && ModRegistry.LOCKING_NOZZLE.get() == this;
+    }
+
     // a dye colours the plug's red parts
     @Override
     protected net.minecraft.world.ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
             net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand,
             net.minecraft.world.phys.BlockHitResult hit) {
-        if (!(stack.getItem() instanceof net.minecraft.world.item.DyeItem dye)) {
+        // the locking plug keeps its red, it has no dyed parts
+        if (!(stack.getItem() instanceof net.minecraft.world.item.DyeItem dye) || locking()) {
             return super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
         int color = dye.getDyeColor().getId() + 1;

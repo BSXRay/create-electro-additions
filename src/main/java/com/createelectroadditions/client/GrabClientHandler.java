@@ -112,6 +112,17 @@ public final class GrabClientHandler {
             event.setCanceled(true);
             return;
         }
+        // sneak and click a locked plug: its ring comes up. unlocked, sneak pulls a coupled pair apart as ever
+        if (mc.hitResult instanceof BlockHitResult ringHit && ringHit.getType() == HitResult.Type.BLOCK) {
+            HoseNozzleBlockEntity plug = com.createelectroadditions.client.LockRingScreen.plugAt(ringHit.getBlockPos());
+            if (plug != null && plug.isLocking() && plug.getBlockState().getValue(HoseNozzleBlock.POWERED)
+                    && plug.isLocked() && player.isShiftKeyDown()) {
+                LockRingScreen.open(ringHit.getBlockPos(), plug.isLocked());
+                event.setCanceled(true);
+                event.setSwingHand(true);
+                return;
+            }
+        }
         // shift right click on a plug pulls two coupled plugs apart, the server ignores a plug that isn't coupled
         if (player.isShiftKeyDown() && mc.hitResult instanceof BlockHitResult shiftHit
                 && shiftHit.getType() == HitResult.Type.BLOCK) {
@@ -387,7 +398,7 @@ public final class GrabClientHandler {
         heldCable = null;
     }
 
-    private static void stopGrabbing() {
+    static void stopGrabbing() {
         if (grabSub != null && grabLocalPos != null) {
             PacketDistributor.sendToServer(new GrabStopPacket(grabSub, grabLocalPos));
         }

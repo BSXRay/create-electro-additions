@@ -1,6 +1,12 @@
 {
   "itemGroup.create_electro_additions": "Create Electro Additions",
-  "block.create_electro_additions.hose_nozzle": "Plug",
+  "block.create_electro_additions.hose_nozzle": "Safety Plug",
+  "block.create_electro_additions.locking_nozzle": "Locking Plug",
+  "create_electro_additions.lock.title": "Lock Ring",
+  "create_electro_additions.lock.locked": "Locked",
+  "create_electro_additions.lock.unlocked": "Unlocked",
+  "create_electro_additions.lock.hint": "Drag the ring to turn it. Esc leaves it as it is",
+  "create_electro_additions.lock.still_locked": "The plug is locked, sneak and right click it to turn the ring",
   "block.create_electro_additions.industrial_nozzle_socket": "Socket",
   "block.create_electro_additions.industrial_nozzle_socket_three_phase": "Three Phase Socket",
   "block.create_electro_additions.industrial_nozzle_socket_data": "DATA Socket",

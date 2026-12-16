@@ -129,6 +129,8 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
         DockPolling.poll(this, NozzleDockService.all(),
                 nozzle -> !nozzle.isRemoved() && !nozzle.isDocked() && nozzle.canRedock(level.getGameTime())
                         && !com.createelectroadditions.dock.PlugCoupling.isPartner(nozzle)
+                        // a locking plug goes in only by hand: one pulled out by its cable must not fall back in
+                        && (!nozzle.isLocking() || !nozzle.grabbers().isEmpty())
                         && nozzle.isFluid() == isFluid(),
                 nozzle -> Sable.HELPER.getContaining(nozzle),
                 HoseNozzleBlockEntity::worldCenter,
@@ -167,8 +169,8 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
     @Override
     public Quaterniond getDockOrientation() {
         BlockState state = getBlockState();
-        Vec3 out = NozzleSocketBlock.mouthAxis(state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE), tilt());
-        return new Quaterniond().rotationTo(0.0, 1.0, 0.0, out.x, out.y, out.z);
+        // every plug sits turned the same way, so a locking plug always shows locked toward the lid hinge
+        return NozzleSocketBlock.mouthFrame(state.getValue(NozzleSocketBlock.FACING), state.getValue(NozzleSocketBlock.LID_HINGE), tilt());
     }
 
     @Override

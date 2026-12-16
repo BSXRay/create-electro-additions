@@ -65,8 +65,10 @@ public final class NozzleCables {
     // a plug moved this much closer or farther ends the hand laid length
     private static final double LAID_TOLERANCE = 1.0;
     // past this share of its longest length the wire is stretched too far and tears
-    private static final double TEAR_RATIO = 1.3;
-    private static final int TEAR_TICKS = 10;
+    private static final double TEAR_RATIO = 2.0;
+    private static final int TEAR_TICKS = 40;
+    // over its longest length by this much, a plug that isn't locked is pulled out of its socket
+    private static final double SLIP_EXCESS = 0.25;
     // a full resend now and then catches players who joined while a wire lay still
     private static final int RESYNC_TICKS = 40;
     private static final double SYNC_THRESHOLD_SQR = 0.00625 * 0.00625;
@@ -928,6 +930,7 @@ public final class NozzleCables {
             remove(level, cable, at);
             return;
         }
+        tension(level, cable, a, b, distance);
         Hold hold = holds(level).get(cable.id);
         if (hold != null) {
             CableUnstick.near(level, around(drag.current, a, b), cable.subA, cable.subB);
@@ -997,6 +1000,65 @@ public final class NozzleCables {
             }
         }
         electrics(level, data, cable, drag.current, Math.max(polylineLength(drag.current), distance), shockTick);
+    }
+
+    // a wire out to its full length pulls on its plugs instead of tearing: a loose plug is dragged along, one in a
+    // socket is pulled out, a locked one holds and the other end goes no further
+    private static void tension(ServerLevel level, NozzleCable cable, Vector3d a, Vector3d b, double distance) {
+        if (!(level.getBlockEntity(cable.posA) instanceof HoseNozzleBlockEntity pa)
+                || !(level.getBlockEntity(cable.posB) instanceof HoseNozzleBlockEntity pb)) {
+            return;
+        }
+        long now = level.getGameTime();
+        double excess = distance - maxLength(cable.fluid);
+        if (excess <= 0.0 || distance < 1.0e-6) {
+            return;
+        }
+        boolean anchoredA = anchored(pa, excess, now);
+        boolean anchoredB = anchored(pb, excess, now);
+        if (anchoredA && anchoredB) {
+            return;
+        }
+        // a plug coupled onto another is moved through the one it sits on
+        HoseNozzleBlockEntity moverA = mover(pa);
+        HoseNozzleBlockEntity moverB = mover(pb);
+        double shareA;
+        if (anchoredB) {
+            shareA = 1.0;
+        } else if (anchoredA) {
+            shareA = 0.0;
+        } else {
+            // the end in a hand leads, the other follows
+            boolean heldA = !moverA.grabbers().isEmpty();
+            boolean heldB = !moverB.grabbers().isEmpty();
+            shareA = heldA == heldB ? 0.5 : heldA ? 0.0 : 1.0;
+        }
+        Vector3d toB = new Vector3d(b).sub(a).div(distance);
+        if (shareA > 0.0) {
+            moverA.setPull(toB, excess * shareA, now);
+        }
+        if (shareA < 1.0) {
+            moverB.setPull(new Vector3d(toB).negate(), excess * (1.0 - shareA), now);
+        }
+    }
+
+    // held in a socket: a plug that may slip is pulled out once the wire is over by enough, then it is loose
+    private static boolean anchored(HoseNozzleBlockEntity plug, double excess, long now) {
+        if (!plug.isDocked() || plug.dockedTarget() instanceof com.createelectroadditions.dock.PlugCoupling) {
+            return false;
+        }
+        if (excess > SLIP_EXCESS && plug.canSlip(now)) {
+            plug.forceUndock();
+            return false;
+        }
+        return true;
+    }
+
+    private static HoseNozzleBlockEntity mover(HoseNozzleBlockEntity plug) {
+        if (plug.dockedTarget() instanceof com.createelectroadditions.dock.PlugCoupling coupling) {
+            return coupling.partner();
+        }
+        return plug;
     }
 
     private static boolean tears(NozzleCable cable, double distance) {
