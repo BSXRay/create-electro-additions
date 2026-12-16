@@ -67,6 +67,8 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
     // new block entities, so the plug finds the socket again by position, see resumeDock
     @Nullable private BlockPos pendingSocket;
     private long pendingUntil = -1;
+    // a few ticks after it is plugged in or wired up, the first current through it arcs, see watchForArc
+    private long arcWatchUntil = -1;
     // the last pose a loose plug had with no block between it and the pose before, see undoTunneling
     @Nullable private Vec3 safeCenter;
     private final Vector3d safePos = new Vector3d();
@@ -99,8 +101,37 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         if (level instanceof ServerLevel server) {
             tickGrabSync();
             spray.tick(server, this);
+            tickArcWatch(server);
         } else if (level != null && level.isClientSide) {
             tickHandlebars();
+        }
+    }
+
+    // closing the circuit under load arcs too. the current only shows up after the next solve, so it is watched for a moment
+    public void watchForArc() {
+        if (level != null && !isFluid()) {
+            arcWatchUntil = level.getGameTime() + 10;
+        }
+    }
+
+    private void tickArcWatch(ServerLevel server) {
+        if (arcWatchUntil < 0) {
+            return;
+        }
+        if (NozzleDockSounds.arcIfLive(server, worldPosition, 0.6f)) {
+            arcWatchUntil = -1;
+            sparks();
+        } else if (server.getGameTime() > arcWatchUntil) {
+            arcWatchUntil = -1;
+        }
+    }
+
+    private void sparks() {
+        if (level instanceof ServerLevel server) {
+            // at the contact pins on the plug's face, the bottom of its block
+            net.minecraft.world.phys.Vec3 pins = net.minecraft.world.phys.Vec3.atBottomCenterOf(worldPosition);
+            SubLevel sub = Sable.HELPER.getContaining(this);
+            NozzleDockSounds.sparks(server, sub != null ? sub.logicalPose().transformPosition(pins) : pins);
         }
     }
 
@@ -220,6 +251,7 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         if (level != null) {
             NozzleDockSounds.docked(level, worldPosition, isFluid());
         }
+        watchForArc();
         setChanged();
     }
 
@@ -239,8 +271,8 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         }
         pendingSocket = null;
         hatchSubLevelId = null;
-        if (level != null) {
-            NozzleDockSounds.undocked(level, worldPosition, isFluid());
+        if (level != null && NozzleDockSounds.undocked(level, worldPosition, isFluid())) {
+            sparks();
         }
         redockReadyTick = gameTime + REDOCK_COOLDOWN_TICKS;
         setChanged();

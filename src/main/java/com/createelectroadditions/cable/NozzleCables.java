@@ -266,6 +266,12 @@ public final class NozzleCables {
                 targetLength(a.distance(b), fluid));
         cable.fluid = fluid;
         data.add(cable);
+        // wired onto a plug that is already live: the first current arcs at both ends
+        for (BlockPos end : new BlockPos[]{first.pos(), pos}) {
+            if (!fluid && level.getBlockEntity(end) instanceof com.createelectroadditions.nozzle.HoseNozzleBlockEntity plug) {
+                plug.watchForArc();
+            }
+        }
         level.playSound(null, b.x, b.y, b.z, SoundEvents.LEASH_KNOT_PLACE, SoundSource.BLOCKS, 1.0f, 1.0f);
         player.displayClientMessage(Component.translatable("create_electro_additions.cable.linked"), true);
     }

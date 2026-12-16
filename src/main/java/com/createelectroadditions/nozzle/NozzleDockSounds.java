@@ -31,25 +31,35 @@ public final class NozzleDockSounds {
         play(level, pos, SoundEvents.IRON_TRAPDOOR_CLOSE, 0.15f, 1.8f);
     }
 
-    public static void undocked(Level level, BlockPos pos, boolean fluid) {
+    // true when it arced, so the caller can throw sparks, see sparks
+    public static boolean undocked(Level level, BlockPos pos, boolean fluid) {
         if (fluid) {
             // the valve lets go with a short release
             play(level, pos, SoundEvents.IRON_TRAPDOOR_OPEN, 0.45f, 0.85f);
             play(level, pos, SoundEvents.COPPER_BREAK, 0.4f, 0.8f);
             play(level, pos, SoundEvents.PISTON_EXTEND, 0.2f, 1.7f);
-            return;
+            return false;
         }
         play(level, pos, CEESoundEvents.CONTACT_OPEN.get(), 0.7f, 1.05f);
         play(level, pos, SoundEvents.COPPER_BREAK, 0.45f, 0.9f);
         // pulled under load, the arc is the loud part
-        arcIfLive(level, pos, 0.6f);
+        return arcIfLive(level, pos, 0.6f);
     }
 
-    private static void arcIfLive(Level level, BlockPos pos, float volume) {
+    public static boolean arcIfLive(Level level, BlockPos pos, float volume) {
         if (CableElectrics.current(level, pos) < ARC_CURRENT) {
-            return;
+            return false;
         }
         play(level, pos, CEESoundEvents.SHORT_ARC.get(), volume, 1.1f + level.random.nextFloat() * 0.2f);
+        return true;
+    }
+
+    // a burst of sparks off the plug's contacts, where the arc jumped. the same particles electro energetics' own switches
+    // throw when they arc: electric sparks and the white pops
+    public static void sparks(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 at) {
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 18, 0.12, 0.12, 0.12, 0.35);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE_POP, at.x, at.y, at.z, 8, 0.1, 0.1, 0.1, 0.05);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.SMOKE, at.x, at.y, at.z, 3, 0.05, 0.05, 0.05, 0.01);
     }
 
     private static void play(Level level, BlockPos pos, SoundEvent event, float volume, float pitch) {
