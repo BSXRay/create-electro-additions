@@ -94,6 +94,10 @@ public final class GrabClientHandler {
         if (player == null || mc.level == null || player.isSpectator()) {
             return;
         }
+        // sneak with a wrench takes the block down, see IWrenchable.onSneakWrenched: nothing here gets in the way
+        if (player.isShiftKeyDown() && player.getMainHandItem().getItem() instanceof com.simibubi.create.content.equipment.wrench.WrenchItem) {
+            return;
+        }
         if (grabbing()) {
             stopGrabbing();
             event.setCanceled(true);
@@ -285,6 +289,7 @@ public final class GrabClientHandler {
     }
 
     public static void tick() {
+        showCableLength();
         if (heldCable != null && ClientCables.all().stream().noneMatch(c -> heldCable.equals(c.id))) {
             heldCable = null;
         }
@@ -309,6 +314,41 @@ public final class GrabClientHandler {
         } else if (sawFree) {
             reset();
         }
+    }
+
+    // above the hotbar while a wire or one of its plugs is in hand: how much of it is out, against the longest it gets
+    private static void showCableLength() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || (heldCable == null && !grabbing())) {
+            return;
+        }
+        ClientCables.Cable cable = null;
+        for (ClientCables.Cable c : ClientCables.all()) {
+            boolean match = heldCable != null ? heldCable.equals(c.id)
+                    : grabLocalPos != null && ((java.util.Objects.equals(grabSub, c.subA) && grabLocalPos.equals(c.posA))
+                            || (java.util.Objects.equals(grabSub, c.subB) && grabLocalPos.equals(c.posB)));
+            if (match) {
+                cable = c;
+                break;
+            }
+        }
+        if (cable == null || cable.points.size() < 2) {
+            return;
+        }
+        double length = 0.0;
+        for (int i = 0; i + 1 < cable.points.size(); i++) {
+            length += cable.points.get(i).position.distance(cable.points.get(i + 1).position);
+        }
+        HoseNozzleBlockEntity end = LockRingScreen.plugAt(cable.posA);
+        boolean fluid = end != null && end.isFluid();
+        double max = fluid ? com.createelectroadditions.ModConfig.hoseMaxLength() : com.createelectroadditions.ModConfig.cableMaxLength();
+        double share = length / max;
+        net.minecraft.ChatFormatting color = share < 0.75 ? net.minecraft.ChatFormatting.GREEN
+                : share < 0.95 ? net.minecraft.ChatFormatting.YELLOW : net.minecraft.ChatFormatting.RED;
+        mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                fluid ? "create_electro_additions.hose.length" : "create_electro_additions.cable.length",
+                String.format(java.util.Locale.ROOT, "%.1f", Math.min(length, max)), String.format(java.util.Locale.ROOT, "%.0f", max))
+                .withStyle(color), true);
     }
 
     public static boolean onScroll(double deltaY) {

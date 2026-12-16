@@ -359,6 +359,8 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         HoseNozzleBlockEntity partner = hatch instanceof com.createelectroadditions.dock.PlugCoupling coupling ? coupling.partner() : null;
         if (partner != null) {
             hands.addAll(partner.grabbers().keySet());
+            // coupled, the pair lies where it is: whoever held the other plug lets go too
+            partner.clearGrabs();
         }
         HoseNozzleBlockEntity ringPlug = isLocking() ? this : partner != null && partner.isLocking() ? partner : null;
         if (ringPlug != null && level instanceof ServerLevel server) {

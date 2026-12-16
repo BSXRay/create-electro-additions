@@ -1,7 +1,9 @@
 {
   "itemGroup.create_electro_additions": "Create Electro Additions",
-  "block.create_electro_additions.hose_nozzle": "Safety Plug",
-  "block.create_electro_additions.locking_nozzle": "Locking Plug",
+  "block.create_electro_additions.hose_nozzle": "Plug",
+  "block.create_electro_additions.locking_nozzle": "Safety Plug",
+  "create_electro_additions.cable.length": "Cable %s / %s blocks",
+  "create_electro_additions.hose.length": "Hose %s / %s blocks",
   "create_electro_additions.lock.title": "Lock Ring",
   "create_electro_additions.lock.locked": "Locked",
   "create_electro_additions.lock.unlocked": "Unlocked",

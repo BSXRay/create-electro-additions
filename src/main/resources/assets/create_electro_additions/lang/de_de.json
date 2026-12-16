@@ -1,7 +1,9 @@
 {
   "itemGroup.create_electro_additions": "Create Electro Additions",
-  "block.create_electro_additions.hose_nozzle": "Sicherheitsstecker",
-  "block.create_electro_additions.locking_nozzle": "Verriegelungsstecker",
+  "block.create_electro_additions.hose_nozzle": "Stecker",
+  "block.create_electro_additions.locking_nozzle": "Sicherheitsstecker",
+  "create_electro_additions.cable.length": "Kabel %s / %s Blöcke",
+  "create_electro_additions.hose.length": "Schlauch %s / %s Blöcke",
   "create_electro_additions.lock.title": "Verriegelungsring",
   "create_electro_additions.lock.locked": "Verriegelt",
   "create_electro_additions.lock.unlocked": "Entriegelt",
