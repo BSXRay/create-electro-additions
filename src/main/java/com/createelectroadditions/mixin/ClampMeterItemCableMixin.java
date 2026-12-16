@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 // the rope gets its own highlight from the cable renderer instead
 @Mixin(value = ClampMeterItem.class, remap = false)
 public abstract class ClampMeterItemCableMixin {
-    @Inject(method = "setMetering", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "setMetering", at = @At("HEAD"), cancellable = true, require = 0)
     private void createElectroAdditions$meterRope(float amperage, CallbackInfo ci) {
         if (CableClampTargeting.isTargeted(WireInteractionHandler.targetedPoint)) {
             ElectricPropertiesOverlay.INSTANCE.setAmmeter(CableClampTargeting.smoothAmps(Math.abs(amperage)));
