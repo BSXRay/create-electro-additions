@@ -323,7 +323,7 @@ public class ThermostatScreen extends Screen {
         String key;
         Object[] args = {};
         if (!t.closed()) {
-            key = "open";
+            return t.leakText();
         } else if (t.heaters() == 0) {
             key = "no_heaters";
         } else if (!on) {

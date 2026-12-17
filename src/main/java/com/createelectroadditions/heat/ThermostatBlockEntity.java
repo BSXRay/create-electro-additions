@@ -63,6 +63,10 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
     private int cells;
     private int faces;
     private boolean closed;
+    // why the room is not closed, and where it got out
+    private RoomScan.Leak leak = RoomScan.Leak.NONE;
+    @org.jetbrains.annotations.Nullable
+    private BlockPos leakAt;
     private int heaters;
     private float watts;
     private float fullWatts;
@@ -109,6 +113,25 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
 
     public boolean closed() {
         return closed;
+    }
+
+    public RoomScan.Leak leak() {
+        return leak;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public BlockPos leakAt() {
+        return leakAt;
+    }
+
+    // why the heaters are off, for the screen and the goggles
+    public Component leakText() {
+        return switch (leak) {
+            case SKY -> leakAt == null ? Component.translatable("create_electro_additions.thermostat.leak.sky_here")
+                    : Component.translatable("create_electro_additions.thermostat.leak.sky", leakAt.getX(), leakAt.getY(), leakAt.getZ());
+            case TOO_BIG -> Component.translatable("create_electro_additions.thermostat.leak.too_big", com.createelectroadditions.ModConfig.maxRoomBlocks());
+            default -> Component.translatable("create_electro_additions.thermostat.leak.unloaded");
+        };
     }
 
     public int heaters() {
@@ -224,7 +247,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
             }
         }
         boolean changed = Float.isNaN(outsideC) || Math.abs(newRoom - roomC) > 0.02f || Math.abs(outside - outsideC) > 0.1f
-                || cells != room.size() || faces != room.faces() || closed != room.closed() || heaters != room.heaters().size()
+                || cells != room.size() || faces != room.faces() || closed != room.closed() || leak != room.leak() || !java.util.Objects.equals(leakAt, room.leakAt()) || heaters != room.heaters().size()
                 || Math.abs(newShare - share) > 0.005f || Math.abs(given - watts) > Math.max(50.0, watts * 0.02)
                 || Math.abs(full - fullWatts) > Math.max(50.0, fullWatts * 0.02) || Math.abs(wanted / multiplier - demand) > Math.max(50.0, demand * 0.02);
         roomC = (float) newRoom;
@@ -232,6 +255,8 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         cells = room.size();
         faces = room.faces();
         closed = room.closed();
+        leak = room.leak();
+        leakAt = room.leakAt();
         heaters = room.heaters().size();
         watts = (float) given;
         fullWatts = (float) full;
@@ -257,6 +282,10 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         tag.putInt("Cells", cells);
         tag.putInt("Faces", faces);
         tag.putBoolean("Closed", closed);
+        tag.putInt("Leak", leak.ordinal());
+        if (leakAt != null) {
+            tag.put("LeakAt", net.minecraft.nbt.NbtUtils.writeBlockPos(leakAt));
+        }
         tag.putInt("Heaters", heaters);
         tag.putFloat("Watts", watts);
         tag.putFloat("Full", fullWatts);
@@ -276,6 +305,8 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         cells = tag.getInt("Cells");
         faces = tag.getInt("Faces");
         closed = tag.getBoolean("Closed");
+        leak = RoomScan.Leak.values()[Math.max(0, Math.min(RoomScan.Leak.values().length - 1, tag.getInt("Leak")))];
+        leakAt = net.minecraft.nbt.NbtUtils.readBlockPos(tag, "LeakAt").orElse(null);
         heaters = tag.getInt("Heaters");
         watts = tag.getFloat("Watts");
         fullWatts = tag.getFloat("Full");
@@ -295,7 +326,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         tooltip.add(line("create_electro_additions.thermostat.target_line", Component.literal(celsius(targetC))
                 .withStyle(on ? ChatFormatting.GOLD : ChatFormatting.DARK_GRAY)));
         if (!closed) {
-            tooltip.add(line("create_electro_additions.thermostat.open").withStyle(ChatFormatting.RED));
+            tooltip.add(Component.literal("     ").append(leakText()).withStyle(ChatFormatting.RED));
             return true;
         }
         tooltip.add(line("create_electro_additions.thermostat.room", Component.literal(String.valueOf(cells)).withStyle(ChatFormatting.AQUA)));

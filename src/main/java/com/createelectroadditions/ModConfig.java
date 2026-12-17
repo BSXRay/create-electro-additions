@@ -22,6 +22,7 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue HEATER_MIN_VOLTS;
     public static final ModConfigSpec.DoubleValue HEATER_FULL_VOLTS;
     public static final ModConfigSpec.DoubleValue HEATER_MAX_KW;
+    public static final ModConfigSpec.IntValue ROOM_MAX_BLOCKS;
     public static final ModConfigSpec.DoubleValue PLUG_JERK_SPEED;
 
     static {
@@ -84,6 +85,10 @@ public final class ModConfig {
                 .comment("Heat capacity multiplier: how much heat a heater gives a room for every watt it draws. Above 1 it\n"
                         + "warms rooms faster and holds them warm on less power, below 1 it takes more.")
                 .defineInRange("heatCapacityMultiplier", 1.0, 0.1, 100.0);
+        ROOM_MAX_BLOCKS = b
+                .comment("The most blocks of air a thermostat's room may have. A bigger building counts as no room and its\n"
+                        + "heaters stay off. Large values cost more time each time a thermostat scans its room (every 5 seconds).")
+                .defineInRange("maxRoomSize", 65536, 64, 1000000);
         b.pop();
 
         b.comment("Debugging").push("debug");
@@ -145,6 +150,10 @@ public final class ModConfig {
     public static double heaterFullVolts() {
         double full = SPEC.isLoaded() ? HEATER_FULL_VOLTS.get() : HEATER_FULL_VOLTS.getDefault();
         return Math.max(full, heaterMinVolts() * 1.01);
+    }
+
+    public static int maxRoomBlocks() {
+        return SPEC.isLoaded() ? ROOM_MAX_BLOCKS.get() : ROOM_MAX_BLOCKS.getDefault();
     }
 
     public static double heaterMaxWatts() {
