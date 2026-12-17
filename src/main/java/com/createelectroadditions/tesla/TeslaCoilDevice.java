@@ -11,8 +11,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 // the primary coil of a tesla coil, on its base: one resistance across the two terminals. it runs once the supply
-// reaches the configured least voltage and gives its full power at the full voltage. above that it raises its
-// resistance, so it never draws more than its full power, but the sparks still grow with the voltage
+// reaches the configured least voltage and draws its rated power at the full voltage. above that the sparks and the
+// draw grow with the voltage, up to the most voltage it takes
 public class TeslaCoilDevice extends SimpleElectricalDevice {
 
     // once on it holds on down to this share of the least voltage, so a sagging supply won't flicker
@@ -32,6 +32,17 @@ public class TeslaCoilDevice extends SimpleElectricalDevice {
     public static double ohmsAtFull() {
         double full = ModConfig.teslaFullVolts();
         return full * full / ModConfig.teslaMaxWatts();
+    }
+
+    // the primary's resistance at a voltage: fixed up to the full voltage, then it draws more with the voltage, as
+    // much more as the sparks grow, up to the most voltage it takes, and no more past that
+    static double ohmsFor(double volts) {
+        double full = ModConfig.teslaFullVolts();
+        if (volts <= full) {
+            return ohmsAtFull();
+        }
+        double strength = Math.min(volts, ModConfig.teslaMaxVolts()) / full;
+        return volts * volts / (ModConfig.teslaMaxWatts() * strength);
     }
 
     private boolean isBase() {
@@ -54,7 +65,7 @@ public class TeslaCoilDevice extends SimpleElectricalDevice {
             offUntil = now + RETRY_TICKS;
         }
         if (on) {
-            ohms = Math.max(ohmsAtFull(), volts * volts / ModConfig.teslaMaxWatts());
+            ohms = ohmsFor(volts);
             bridges.builder(pos).resistor(0, 1, ohms);
         }
     }

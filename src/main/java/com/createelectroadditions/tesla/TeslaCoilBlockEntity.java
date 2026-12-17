@@ -1,6 +1,8 @@
 package com.createelectroadditions.tesla;
 
 import com.createelectroadditions.ModConfig;
+import com.george_vi.electroenergetics.content.bulb.BulbBlock;
+import com.george_vi.electroenergetics.content.bulb.BulbBlockEntity;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
@@ -16,6 +18,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -37,13 +40,19 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
     private float volts;
     private float watts;
-    // 0 off, 1 at full voltage, up to 2 at twice that
+    // 0 off, 1 at full voltage, up to maxStrength() at the most voltage it takes
     private float power;
+
+    // a tip a spark likes to jump to, and the bulb there if it is one
+    private record Tip(Vec3 at, @org.jetbrains.annotations.Nullable BlockPos bulb, double score) {
+    }
 
     // client: the sparks drawn now
     public final List<TeslaArc> arcs = new ArrayList<>();
     // client: tips the sparks like to jump to, best first, looked for every two seconds
-    private final List<Vec3> targets = new ArrayList<>();
+    private final List<Tip> targets = new ArrayList<>();
+    // client: bulbs a spark lit up, and when they go back to how they were
+    private final java.util.Map<BlockPos, Flash> flashes = new java.util.HashMap<>();
     private int scanIn;
     // client: the buzz while it runs, a TeslaSounds hum, kept as an Object so the server never loads that class
     private Object hum;
@@ -73,12 +82,18 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         double range = ModConfig.teslaStrikeRange();
         double up = Math.min(power, 1.0f);
         double over = Math.max(0.0f, power - 1.0f);
-        return range * (0.3 + 0.7 * up) * (1.0 + 0.5 * over);
+        // at three times the full voltage, half as far again
+        return range * (0.3 + 0.7 * up) * (1.0 + 0.25 * over);
+    }
+
+    // the strength at the most voltage the coil takes, the most it ever runs at
+    public static float maxStrength() {
+        return (float) Math.max(1.0, ModConfig.teslaMaxVolts() / ModConfig.teslaFullVolts());
     }
 
     void readings(float volts, float watts, boolean running) {
         double full = ModConfig.teslaFullVolts();
-        float power = running ? (float) Mth.clamp(volts / full, 0.05, 2.0) : 0.0f;
+        float power = running ? (float) Mth.clamp(volts / full, 0.05, maxStrength()) : 0.0f;
         boolean changed = Math.abs(volts - this.volts) > Math.max(20.0f, this.volts * 0.02f)
                 || Math.abs(watts - this.watts) > Math.max(20.0f, this.watts * 0.02f)
                 || (power == 0.0f) != (this.power == 0.0f);
@@ -107,25 +122,53 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         return Vec3.atLowerCornerOf(worldPosition).add(TeslaCoilBlock.TOROID);
     }
 
-    // now and then a strike at a living thing in reach, shown to every client through the block event
+    // strikes at living things in reach, shown to every client through the block event. the stronger the coil, the
+    // more often and the harder; the nearer and taller a thing, the likelier it is struck
     private void serverTick() {
         RandomSource random = level.random;
-        if (random.nextFloat() >= 0.08f + 0.1f * Math.min(power, 1.5f)) {
+        if (random.nextFloat() >= 0.1f + 0.1f * power) {
             return;
         }
+        LivingEntity target = pickLiving(random);
+        if (target == null) {
+            return;
+        }
+        level.blockEvent(worldPosition, getBlockState().getBlock(), EVENT_STRIKE, target.getId());
+        double damage = ModConfig.teslaStrikeDamage();
+        if (ModConfig.teslaHurts() && damage > 0.0) {
+            target.hurt(level.damageSources().lightningBolt(), (float) (damage * power));
+            // well past full voltage it sets them alight
+            if (power >= 2.5f) {
+                target.igniteForSeconds(power - 1.5f);
+            }
+        }
+    }
+
+    // a living thing in reach, weighted to the near and tall ones
+    private @org.jetbrains.annotations.Nullable LivingEntity pickLiving(RandomSource random) {
         double reach = reach(power);
         Vec3 center = toroid();
         List<LivingEntity> near = level.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(reach),
                 e -> e.isAlive() && !e.isSpectator() && e.getBoundingBox().getCenter().distanceTo(center) <= reach);
         if (near.isEmpty()) {
-            return;
+            return null;
         }
-        LivingEntity target = near.get(random.nextInt(near.size()));
-        level.blockEvent(worldPosition, getBlockState().getBlock(), EVENT_STRIKE, target.getId());
-        double damage = ModConfig.teslaStrikeDamage();
-        if (ModConfig.teslaHurts() && damage > 0.0) {
-            target.hurt(level.damageSources().lightningBolt(), (float) (damage * Math.min(power, 1.5f)));
+        double[] weights = new double[near.size()];
+        double total = 0.0;
+        for (int i = 0; i < weights.length; i++) {
+            LivingEntity e = near.get(i);
+            double gap = reach - e.getBoundingBox().getCenter().distanceTo(center);
+            weights[i] = (gap + 1.0) * (gap + 1.0) * (0.5 + e.getBbHeight());
+            total += weights[i];
         }
+        double roll = random.nextDouble() * total;
+        for (int i = 0; i < weights.length; i++) {
+            roll -= weights[i];
+            if (roll <= 0.0) {
+                return near.get(i);
+            }
+        }
+        return near.get(near.size() - 1);
     }
 
     @Override
@@ -151,6 +194,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
             }
         }
         hum = TeslaSounds.hum(this, hum);
+        tickFlashes(false);
         if (power <= 0.0f) {
             targets.clear();
             return;
@@ -159,23 +203,22 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
             scanIn = 40;
             scanTargets();
         }
-        int wanted = Math.round(2 + 6 * Math.min(power, 1.6f));
+        int wanted = Math.round(2 + 4 * Math.min(power, maxStrength()));
         for (int i = arcs.size(); i < wanted; i++) {
-            if (random.nextFloat() < 0.35f) {
+            if (random.nextFloat() < 0.35f + 0.05f * power) {
                 spark(random);
             }
         }
     }
 
-    // what a spark likes to jump to: the tips of tall, thin or free standing things in reach, where the field is
-    // strongest, like a lightning rod, a fence post or the top of a pillar. best first
+    // what a spark likes to jump to: bulbs, and the tips of tall, thin or free standing things in reach, where the
+    // field is strongest, like a lightning rod, a fence post or the top of a pillar. the higher and nearer, the
+    // better. best first
     private void scanTargets() {
         targets.clear();
         double reach = reach(power);
         Vec3 center = toroid();
         int r = (int) Math.ceil(reach);
-        record Tip(Vec3 at, double score) {
-        }
         List<Tip> found = new ArrayList<>();
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         BlockPos.MutableBlockPos near = new BlockPos.MutableBlockPos();
@@ -195,14 +238,21 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
                     if (shape.isEmpty()) {
                         continue;
                     }
-                    near.setWithOffset(at, Direction.UP);
-                    if (!level.getBlockState(near).getShape(level, near).isEmpty()) {
-                        continue;
-                    }
                     AABB box = shape.bounds();
-                    Vec3 tip = new Vec3(at.getX() + (box.minX + box.maxX) / 2, at.getY() + box.maxY, at.getZ() + (box.minZ + box.maxZ) / 2);
+                    boolean bulb = state.getBlock() instanceof BulbBlock;
+                    Vec3 tip = bulb ? Vec3.atLowerCornerOf(at).add(box.getCenter())
+                            : new Vec3(at.getX() + (box.minX + box.maxX) / 2, at.getY() + box.maxY, at.getZ() + (box.minZ + box.maxZ) / 2);
                     double distance = tip.distanceTo(center);
                     if (distance > reach || distance < 1.0) {
+                        continue;
+                    }
+                    double height = tip.y - worldPosition.getY();
+                    if (bulb) {
+                        found.add(new Tip(tip, at.immutable(), 12.0 + height * 0.5 - distance * 0.5));
+                        continue;
+                    }
+                    near.setWithOffset(at, Direction.UP);
+                    if (!level.getBlockState(near).getShape(level, near).isEmpty()) {
                         continue;
                     }
                     boolean thin = Math.max(box.getXsize(), box.getZsize()) <= 0.6 && box.getYsize() >= 0.4;
@@ -216,37 +266,35 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
                     if (!thin && open < 3) {
                         continue;
                     }
-                    double height = tip.y - worldPosition.getY();
-                    double score = height * 0.7 + (thin ? 4.0 : 0.0) + (open == 4 ? 2.0 : 0.0) - distance * 0.3;
-                    found.add(new Tip(tip, score));
+                    double score = height * 1.0 + (thin ? 4.0 : 0.0) + (open == 4 ? 2.0 : 0.0) - distance * 0.7;
+                    found.add(new Tip(tip, null, score));
                 }
             }
         }
         found.sort((a, b) -> Double.compare(b.score(), a.score()));
         for (int i = 0; i < Math.min(10, found.size()); i++) {
-            targets.add(found.get(i).at());
+            targets.add(found.get(i));
         }
     }
 
-    // a spark from the toroid's rim: to a tip in reach, to something living near, or out into the air
+    // a spark from the toroid's rim: to something living near, to a tip in reach, or out into the air
     private void spark(RandomSource random) {
         float pick = random.nextFloat();
         Vec3 aim = null;
-        if (!targets.isEmpty() && pick < 0.45f) {
-            // the best tips most often
-            float roll = random.nextFloat();
-            aim = targets.get((int) (roll * roll * targets.size()));
-            aim = aim.add((random.nextDouble() - 0.5) * 0.1, 0.0, (random.nextDouble() - 0.5) * 0.1);
-        } else if (pick < 0.6f) {
-            double reach = reach(power);
-            Vec3 center = toroid();
-            List<LivingEntity> living = level.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(reach),
-                    e -> e.isAlive() && !e.isSpectator() && e.getBoundingBox().getCenter().distanceTo(center) <= reach);
-            if (!living.isEmpty()) {
-                LivingEntity target = living.get(random.nextInt(living.size()));
+        BlockPos bulb = null;
+        if (pick < 0.35f) {
+            LivingEntity target = pickLiving(random);
+            if (target != null) {
                 // the top of its head, the highest point it has
                 aim = new Vec3(target.getX(), target.getBoundingBox().maxY - 0.1, target.getZ());
             }
+        }
+        if (aim == null && !targets.isEmpty() && pick < 0.85f) {
+            // the best tips most often
+            float roll = random.nextFloat();
+            Tip tip = targets.get((int) (roll * roll * roll * targets.size()));
+            aim = tip.at().add((random.nextDouble() - 0.5) * 0.1, 0.0, (random.nextDouble() - 0.5) * 0.1);
+            bulb = tip.bulb();
         }
         if (aim != null) {
             Vec3 start = rimToward(aim);
@@ -254,10 +302,15 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
             BlockHitResult hit = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                     CollisionContext.empty()));
             if (hit.getType() == HitResult.Type.BLOCK && hit.getLocation().distanceToSqr(aim) > 0.25
-                    && !(level.getBlockState(hit.getBlockPos()).getBlock() instanceof TeslaCoilBlock)) {
+                    && !(level.getBlockState(hit.getBlockPos()).getBlock() instanceof TeslaCoilBlock)
+                    && !hit.getBlockPos().equals(bulb)) {
                 end = hit.getLocation();
+                bulb = level.getBlockState(hit.getBlockPos()).getBlock() instanceof BulbBlock ? hit.getBlockPos() : null;
             }
             addArc(start, end, true, random);
+            if (bulb != null) {
+                flash(bulb);
+            }
             if (random.nextFloat() < 0.6f) {
                 TeslaSounds.zap(end.x, end.y, end.z, power, false);
             }
@@ -278,12 +331,100 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         boolean strike = false;
         if (hit.getType() == HitResult.Type.BLOCK) {
             end = hit.getLocation();
-            strike = !(level.getBlockState(hit.getBlockPos()).getBlock() instanceof TeslaCoilBlock);
+            BlockState struck = level.getBlockState(hit.getBlockPos());
+            strike = !(struck.getBlock() instanceof TeslaCoilBlock);
+            if (struck.getBlock() instanceof BulbBlock) {
+                flash(hit.getBlockPos());
+            }
         }
         addArc(start, end, strike, random);
         if (random.nextFloat() < (strike ? 0.5f : 0.25f)) {
             TeslaSounds.zap(end.x, end.y, end.z, power, false);
         }
+    }
+
+    // client: a bulb a spark struck, how it was, and until when it stays lit
+    private static final class Flash {
+        final float light;
+        final BlockState before;
+        final BlockState lit;
+        long until;
+
+        Flash(float light, BlockState before, BlockState lit) {
+            this.light = light;
+            this.before = before;
+            this.lit = lit;
+        }
+    }
+
+    private static java.lang.reflect.Field bulbLight;
+
+    // the brightness electro energetics' bulb entity was last told, a field of its own with no getter
+    private static float bulbLight(BulbBlockEntity bulb) {
+        try {
+            if (bulbLight == null) {
+                bulbLight = BulbBlockEntity.class.getDeclaredField("light");
+                bulbLight.setAccessible(true);
+            }
+            return bulbLight.getFloat(bulb);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return 0.0f;
+        }
+    }
+
+    // a struck bulb lights up fully for a moment, here on the client only: its glow and the light it gives
+    private void flash(BlockPos pos) {
+        long until = level.getGameTime() + 6 + (long) (4 * power);
+        Flash had = flashes.get(pos);
+        if (had != null) {
+            had.until = until;
+            return;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof BulbBlock) || !(level.getBlockEntity(pos) instanceof BulbBlockEntity bulb)) {
+            return;
+        }
+        BlockState lit = state.hasProperty(BulbBlock.LIGHT) ? state.setValue(BulbBlock.LIGHT, 15) : state;
+        Flash flash = new Flash(bulbLight(bulb), state, lit);
+        flash.until = until;
+        flashes.put(pos.immutable(), flash);
+        bulb.setLight(1.0f);
+        if (lit != state) {
+            level.setBlock(pos, lit, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    // puts bulbs whose flash is over, or all of them, back as they were
+    private void tickFlashes(boolean all) {
+        if (flashes.isEmpty() || level == null) {
+            return;
+        }
+        long now = level.getGameTime();
+        var it = flashes.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            Flash flash = entry.getValue();
+            if (!all && now < flash.until) {
+                continue;
+            }
+            it.remove();
+            BlockPos pos = entry.getKey();
+            if (level.getBlockEntity(pos) instanceof BulbBlockEntity bulb) {
+                bulb.setLight(flash.light);
+            }
+            // only if the server did not change it meanwhile
+            if (flash.lit != flash.before && level.getBlockState(pos) == flash.lit) {
+                level.setBlock(pos, flash.before, Block.UPDATE_CLIENTS);
+            }
+        }
+    }
+
+    @Override
+    public void invalidate() {
+        if (level != null && level.isClientSide) {
+            tickFlashes(true);
+        }
+        super.invalidate();
     }
 
     // the point on the toroid's rim facing a target
@@ -306,7 +447,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
     private TeslaArc addArc(Vec3 start, Vec3 end, boolean strike, RandomSource random) {
         Vec3 origin = Vec3.atLowerCornerOf(worldPosition);
-        float width = (0.035f + 0.03f * Math.min(power, 2.0f)) * (strike ? 1.4f : 1.0f);
+        float width = (0.035f + 0.03f * Math.min(power, maxStrength())) * (strike ? 1.4f : 1.0f);
         int life = 2 + random.nextInt(strike ? 6 : 5);
         TeslaArc arc = new TeslaArc(start.subtract(origin), end.subtract(origin), strike, life, width, random);
         arcs.add(arc);
@@ -340,10 +481,10 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         double min = ModConfig.teslaMinVolts();
         tooltip.add(Component.literal("    ").append(Component.translatable("create_electro_additions.tesla_coil.header")));
         tooltip.add(line("create_electro_additions.tesla_coil.voltage",
-                Component.literal(volts(base.volts) + " / " + volts((float) ModConfig.teslaFullVolts()))
+                Component.literal(volts(base.volts) + " / " + volts((float) ModConfig.teslaMaxVolts()))
                         .withStyle(base.volts < min ? ChatFormatting.RED : ChatFormatting.AQUA)));
         tooltip.add(line("create_electro_additions.tesla_coil.power",
-                Component.literal(watts(base.watts) + " / " + watts((float) ModConfig.teslaMaxWatts())).withStyle(ChatFormatting.GOLD)));
+                Component.literal(watts(base.watts) + " / " + watts((float) (ModConfig.teslaMaxWatts() * maxStrength()))).withStyle(ChatFormatting.GOLD)));
         tooltip.add(line("create_electro_additions.tesla_coil.strength",
                 Component.literal(Math.round(base.power * 100) + " %").withStyle(ChatFormatting.GOLD)));
         tooltip.add(line("create_electro_additions.tesla_coil.reach",

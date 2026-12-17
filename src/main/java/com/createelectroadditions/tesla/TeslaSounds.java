@@ -39,8 +39,8 @@ public final class TeslaSounds {
             return;
         }
         long seed = mc.level == null ? System.nanoTime() : mc.level.random.nextLong();
-        short[] pcm = big ? strike(seed) : spark(seed, Math.min(power, 2.0f));
-        float volume = big ? 2.0f : 0.8f + 0.5f * Math.min(power, 1.5f);
+        short[] pcm = big ? strike(seed) : spark(seed, Math.min(power, 3.0f));
+        float volume = big ? 1.6f + 0.4f * Math.min(power, 3.0f) : 0.7f + 0.4f * Math.min(power, 3.0f);
         float pitch = 0.9f + new Random(seed).nextFloat() * 0.25f;
         mc.getSoundManager().play(new Clip(big ? ModRegistry.TESLA_STRIKE_SOUND.get() : ModRegistry.TESLA_ZAP_SOUND.get(),
                 x, y, z, volume, pitch, pcm));
@@ -61,47 +61,32 @@ public final class TeslaSounds {
         return hum;
     }
 
-    // a small spark: a few sharp cracks over a short sizzle with a little buzz in it
+    // a small spark: a short burst of the spark gap's rasp, a few sharp ticks in it, louder for a stronger coil
     private static short[] spark(long seed, float power) {
         Random r = new Random(seed);
-        double seconds = 0.22 + r.nextDouble() * 0.2 + 0.1 * power;
+        double seconds = 0.12 + r.nextDouble() * 0.15 + 0.05 * power;
         float[] out = new float[(int) (seconds * RATE)];
-        int cracks = 3 + r.nextInt(4) + (int) (power * 2);
-        for (int i = 0; i < cracks; i++) {
-            crack(out, r, (int) (r.nextDouble() * out.length * 0.6), 0.4 + r.nextDouble() * 0.6, 0.002 + r.nextDouble() * 0.006);
+        crack(out, r, 0, 0.9, 0.0015);
+        burst(out, r, 0.0, seconds, 0.55 + 0.1 * power, seconds * 0.5);
+        int ticks = 2 + r.nextInt(3);
+        for (int i = 0; i < ticks; i++) {
+            crack(out, r, (int) (r.nextDouble() * out.length * 0.7), 0.5 + r.nextDouble() * 0.5, 0.001 + r.nextDouble() * 0.002);
         }
-        double prev = 0.0;
-        for (int i = 0; i < out.length; i++) {
-            double t = (double) i / RATE;
-            double envelope = Math.exp(-t / (seconds * 0.35));
-            double noise = r.nextDouble() * 2.0 - 1.0;
-            out[i] += (float) ((noise - prev) * 0.18 * envelope);
-            prev = noise;
-            out[i] += (float) (rasp(t, r) * 0.3 * envelope);
-        }
-        return pcm(out);
+        return pcm(out, 1.6);
     }
 
-    // a strike: a loud snap, a burst of cracks and a short rumble after it
+    // a strike: one hard snap, then the channel stays and burns a moment with a fierce rasp before it dies
     private static short[] strike(long seed) {
         Random r = new Random(seed);
-        double seconds = 0.9 + r.nextDouble() * 0.3;
+        double seconds = 0.45 + r.nextDouble() * 0.25;
         float[] out = new float[(int) (seconds * RATE)];
-        crack(out, r, 0, 1.4, 0.012);
-        for (int i = 0; i < 9; i++) {
-            crack(out, r, (int) (r.nextDouble() * RATE * 0.25), 0.4 + r.nextDouble() * 0.6, 0.003 + r.nextDouble() * 0.01);
+        crack(out, r, 0, 2.5, 0.0025);
+        crack(out, r, (int) (0.003 * RATE), 1.5, 0.006);
+        burst(out, r, 0.004, seconds, 1.1, seconds * 0.45);
+        for (int i = 0; i < 6; i++) {
+            crack(out, r, (int) ((0.02 + r.nextDouble() * 0.6 * seconds) * RATE), 0.7 + r.nextDouble() * 0.6, 0.0015 + r.nextDouble() * 0.003);
         }
-        double low = 0.0;
-        double lower = 0.0;
-        for (int i = 0; i < out.length; i++) {
-            double t = (double) i / RATE;
-            double noise = r.nextDouble() * 2.0 - 1.0;
-            low += (noise - low) * 0.06;
-            lower += (low - lower) * 0.08;
-            out[i] += (float) (lower * 9.0 * Math.exp(-t / 0.28) * Math.min(1.0, t / 0.01));
-            out[i] += (float) (rasp(t, r) * 0.35 * Math.exp(-t / 0.12));
-        }
-        return pcm(out);
+        return pcm(out, 2.2);
     }
 
     // one crack: white noise that dies away fast
@@ -113,13 +98,33 @@ public final class TeslaSounds {
         }
     }
 
+    // the spark gap firing about 240 times a second, every firing a click of its own with a little jitter, dying
+    // away over the given time
+    private static void burst(float[] out, Random r, double from, double to, double amplitude, double fade) {
+        double t = from;
+        while (t < to) {
+            double envelope = Math.exp(-(t - from) / fade);
+            crack(out, r, (int) (t * RATE), amplitude * envelope * (0.6 + 0.4 * r.nextDouble()), 0.0004 + r.nextDouble() * 0.0004);
+            t += (1.0 / 240.0) * (0.85 + 0.3 * r.nextDouble());
+        }
+    }
+
     // the spark gap firing twice per mains cycle: a short noisy burst every 1/240 s
     private static double rasp(double t, Random r) {
         double since = t % (1.0 / 240.0);
         return (r.nextDouble() * 2.0 - 1.0) * Math.exp(-since / 0.0007) + 0.25 * Math.sin(2.0 * Math.PI * 120.0 * t);
     }
 
-    private static short[] pcm(float[] out) {
+    // to samples: the lows taken out so it cracks instead of thuds, driven into a soft clip for bite, then levelled
+    private static short[] pcm(float[] out, double drive) {
+        double prev = 0.0;
+        double kept = 0.0;
+        for (int i = 0; i < out.length; i++) {
+            double x = out[i];
+            kept = 0.93 * (kept + x - prev);
+            prev = x;
+            out[i] = (float) Math.tanh(kept * drive);
+        }
         float peak = 0.0f;
         for (float v : out) {
             peak = Math.max(peak, Math.abs(v));

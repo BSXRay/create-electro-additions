@@ -25,6 +25,7 @@ public final class ModConfig {
     public static final ModConfigSpec.IntValue ROOM_MAX_BLOCKS;
     public static final ModConfigSpec.DoubleValue TESLA_MIN_VOLTS;
     public static final ModConfigSpec.DoubleValue TESLA_FULL_VOLTS;
+    public static final ModConfigSpec.DoubleValue TESLA_MAX_VOLTS;
     public static final ModConfigSpec.DoubleValue TESLA_MAX_KW;
     public static final ModConfigSpec.DoubleValue TESLA_RANGE;
     public static final ModConfigSpec.BooleanValue TESLA_HURTS;
@@ -102,11 +103,15 @@ public final class ModConfig {
                 .comment("The voltage a tesla coil needs before it sparks at all.")
                 .defineInRange("minVoltage", 2000.0, 1.0, 10000000.0);
         TESLA_FULL_VOLTS = b
-                .comment("The voltage at which a tesla coil runs at full strength and draws its full power. Above it the\n"
-                        + "sparks still grow, up to twice as strong at twice this voltage, but it draws no more power.")
+                .comment("The voltage at which a tesla coil runs at full strength and draws maxPowerKW. Above it the sparks\n"
+                        + "grow on, longer, more and harder, up to maxVoltage, and it draws more power with them.")
                 .defineInRange("fullVoltage", 10000.0, 1.0, 10000000.0);
+        TESLA_MAX_VOLTS = b
+                .comment("The most voltage a tesla coil makes use of. Its sparks are strongest here, at three times\n"
+                        + "fullVoltage they reach half as far again as at fullVoltage. More voltage than this changes nothing.")
+                .defineInRange("maxVoltage", 30000.0, 1.0, 10000000.0);
         TESLA_MAX_KW = b
-                .comment("The most power a tesla coil draws, in kW, reached at fullVoltage.")
+                .comment("The power a tesla coil draws at fullVoltage, in kW. Above it the draw grows with the voltage.")
                 .defineInRange("maxPowerKW", 20.0, 0.1, 100000.0);
         TESLA_RANGE = b
                 .comment("How far, in blocks from the toroid, the sparks of a tesla coil at full strength reach.")
@@ -115,7 +120,8 @@ public final class ModConfig {
                 .comment("Whether sparks that strike living things hurt them.")
                 .define("sparksHurt", true);
         TESLA_DAMAGE = b
-                .comment("The damage one spark at full strength does to a living thing it strikes.")
+                .comment("The damage one spark does to a living thing it strikes at fullVoltage. It grows with the voltage:\n"
+                        + "three times as much at three times fullVoltage, where the sparks also set things alight.")
                 .defineInRange("sparkDamage", 2.0, 0.0, 100.0);
         b.pop();
 
@@ -196,6 +202,12 @@ public final class ModConfig {
     public static double teslaFullVolts() {
         double full = SPEC.isLoaded() ? TESLA_FULL_VOLTS.get() : TESLA_FULL_VOLTS.getDefault();
         return Math.max(full, teslaMinVolts() * 1.01);
+    }
+
+    // never below the full voltage
+    public static double teslaMaxVolts() {
+        double max = SPEC.isLoaded() ? TESLA_MAX_VOLTS.get() : TESLA_MAX_VOLTS.getDefault();
+        return Math.max(max, teslaFullVolts());
     }
 
     public static double teslaMaxWatts() {

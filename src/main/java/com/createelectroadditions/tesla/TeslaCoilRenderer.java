@@ -91,7 +91,7 @@ public class TeslaCoilRenderer extends SmartBlockEntityRenderer<TeslaCoilBlockEn
 
     @Override
     public AABB getRenderBoundingBox(TeslaCoilBlockEntity be) {
-        double reach = TeslaCoilBlockEntity.reach(2.0f) + 2.0;
+        double reach = TeslaCoilBlockEntity.reach(TeslaCoilBlockEntity.maxStrength()) + 2.0;
         return new AABB(be.getBlockPos()).expandTowards(0, 4, 0).inflate(reach);
     }
 
