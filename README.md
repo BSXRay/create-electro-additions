@@ -15,7 +15,7 @@ An addon for [Create: Electro Energetics](https://github.com/george8188625/Creat
 - **Three Phase and DATA sockets**: three phase power, and signals for the ComputerCraft addon.
 - **Fluid Plug, Fluid Hose and Hose Connector**: move fluids through a hose.
 - **Cables and hoses** sag, swing and can be grabbed and carried.
-- **Dyeable** plugs and sockets.
+- **Dyeable** plugs, cables and sockets.
 
 ## Requirements
 
