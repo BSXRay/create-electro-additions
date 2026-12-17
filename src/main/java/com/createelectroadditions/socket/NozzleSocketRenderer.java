@@ -21,6 +21,16 @@ public class NozzleSocketRenderer extends SafeBlockEntityRenderer<NozzleSocketBl
     @Override
     protected void renderSafe(NozzleSocketBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
                               int light, int overlay) {
+        long perf = com.createelectroadditions.perf.Perf.CLIENT.start();
+        try {
+            renderTimed(be, partialTicks, ms, buffer, light, overlay);
+        } finally {
+            com.createelectroadditions.perf.Perf.CLIENT.end("render socket", perf);
+        }
+    }
+
+    private void renderTimed(NozzleSocketBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+                              int light, int overlay) {
         if (be.visualized) {
             return;
         }

@@ -78,10 +78,7 @@ public final class CableElectrics {
     public static void recordCurrent(ServerLevel level, BlockPos pos, SimulationResults results) {
         double amps = 0.0;
         double[] each = new double[CONDUCTORS];
-        for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
-            if (!cable.posA.equals(pos) && !cable.posB.equals(pos)) {
-                continue;
-            }
+        for (NozzleCable cable : cablesAt(level, pos)) {
             for (int i = 0; i < CONDUCTORS; i++) {
                 InWorldNodeConnection c = conductor(cable, i);
                 double a = currentThrough(results, c.node1(), c.node2());
@@ -107,6 +104,26 @@ public final class CableElectrics {
         }
         CONDUCTOR_CURRENTS.put(new NodeKey(level.dimension(), pos.immutable()), each);
         CURRENTS.put(new NodeKey(level.dimension(), pos.immutable()), amps);
+    }
+
+    // the wires on each plug, gathered once a tick: every plug asks after each solve
+    private static final Map<ResourceKey<Level>, Map<BlockPos, List<NozzleCable>>> BY_PLUG = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Long> BY_PLUG_TICK = new ConcurrentHashMap<>();
+
+    private static List<NozzleCable> cablesAt(ServerLevel level, BlockPos pos) {
+        long now = level.getGameTime();
+        if (BY_PLUG_TICK.getOrDefault(level.dimension(), Long.MIN_VALUE) != now) {
+            Map<BlockPos, List<NozzleCable>> map = new java.util.HashMap<>();
+            for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
+                map.computeIfAbsent(cable.posA, k -> new java.util.ArrayList<>(2)).add(cable);
+                if (!cable.posB.equals(cable.posA)) {
+                    map.computeIfAbsent(cable.posB, k -> new java.util.ArrayList<>(2)).add(cable);
+                }
+            }
+            BY_PLUG.put(level.dimension(), map);
+            BY_PLUG_TICK.put(level.dimension(), now);
+        }
+        return BY_PLUG.get(level.dimension()).getOrDefault(pos, List.of());
     }
 
     // the current on each conductor of this nozzle in the last solve, L1, N, L2, L3 and data

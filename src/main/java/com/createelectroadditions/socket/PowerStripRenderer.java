@@ -25,6 +25,16 @@ public class PowerStripRenderer extends SafeBlockEntityRenderer<PowerStripBlockE
     @Override
     protected void renderSafe(PowerStripBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
                               int light, int overlay) {
+        long perf = com.createelectroadditions.perf.Perf.CLIENT.start();
+        try {
+            renderTimed(be, partialTicks, ms, buffer, light, overlay);
+        } finally {
+            com.createelectroadditions.perf.Perf.CLIENT.end("render power strip", perf);
+        }
+    }
+
+    private void renderTimed(PowerStripBlockEntity be, float partialTicks, PoseStack ms, MultiBufferSource buffer,
+                              int light, int overlay) {
         BlockState state = be.getBlockState();
         float turn = switch (state.getValue(PowerStripBlock.FACING)) {
             case EAST -> 90.0f;

@@ -13,6 +13,10 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue CABLE_MAX_LENGTH;
     public static final ModConfigSpec.DoubleValue HOSE_MAX_LENGTH;
     public static final ModConfigSpec.BooleanValue CABLE_DEBUG;
+    public static final ModConfigSpec.BooleanValue PERF_LOG;
+    public static final ModConfigSpec.BooleanValue PLUGS_SLIP;
+    public static final ModConfigSpec.DoubleValue PLUG_HOLD_HEIGHT;
+    public static final ModConfigSpec.DoubleValue PLUG_JERK_SPEED;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -37,10 +41,27 @@ public final class ModConfig {
                 .defineInRange("maxLength", 32.0, 4.0, 256.0);
         b.pop();
 
+        b.comment("Plugs without a lock ring in their sockets").push("plugs");
+        PLUGS_SLIP = b
+                .comment("Plugs fall out of their socket under load: pulled past the wire's full length, yanked hard, or with too",
+                        "much wire hanging from them. A locking plug with its ring closed always holds. Off: no plug ever comes out",
+                        "on its own.")
+                .define("slipUnderLoad", false);
+        PLUG_HOLD_HEIGHT = b
+                .comment("Height in blocks of wire a plain plug holds hanging below it, for a couple of seconds at most.")
+                .defineInRange("holdHeight", 10.0, 1.0, 256.0);
+        PLUG_JERK_SPEED = b
+                .comment("How fast, in blocks per tick, a nearly full length wire may be yanked before a plain plug pops out.")
+                .defineInRange("jerkSpeed", 0.6, 0.05, 10.0);
+        b.pop();
+
         b.comment("Debugging").push("debug");
         CABLE_DEBUG = b
                 .comment("Debug view of the wire physics: draws the nodes, what they touch and every curve the wire is drawn from.")
                 .define("debugView", false);
+        PERF_LOG = b
+                .comment("Logs how long the mod's parts take, per server tick and client frame, every few seconds.")
+                .define("perfLog", false);
         b.pop();
         SPEC = b.build();
     }
@@ -63,6 +84,22 @@ public final class ModConfig {
 
     public static double hoseMaxLength() {
         return SPEC.isLoaded() ? HOSE_MAX_LENGTH.get() : HOSE_MAX_LENGTH.getDefault();
+    }
+
+    public static boolean plugsSlip() {
+        return SPEC.isLoaded() && PLUGS_SLIP.get();
+    }
+
+    public static double plugHoldHeight() {
+        return SPEC.isLoaded() ? PLUG_HOLD_HEIGHT.get() : PLUG_HOLD_HEIGHT.getDefault();
+    }
+
+    public static double plugJerkSpeed() {
+        return SPEC.isLoaded() ? PLUG_JERK_SPEED.get() : PLUG_JERK_SPEED.getDefault();
+    }
+
+    public static boolean perfLog() {
+        return SPEC.isLoaded() && PERF_LOG.get();
     }
 
     public static boolean cableDebug() {

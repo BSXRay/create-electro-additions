@@ -89,6 +89,16 @@ public class NozzleSocketBlockEntity extends SmartBlockEntity implements IDockab
 
     @Override
     public void tick() {
+        com.createelectroadditions.perf.Perf perf = com.createelectroadditions.perf.Perf.of(level);
+        long started = perf.start();
+        try {
+            tickTimed();
+        } finally {
+            perf.end("tick socket", started);
+        }
+    }
+
+    private void tickTimed() {
         super.tick();
         lid.chase(isOpen() ? 1 : 0, 0.2f, Chaser.LINEAR);
         lid.tickChaser();

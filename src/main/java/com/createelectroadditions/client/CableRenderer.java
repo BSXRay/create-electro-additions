@@ -109,6 +109,19 @@ public final class CableRenderer {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             return;
         }
+        long perf = com.createelectroadditions.perf.Perf.CLIENT.start();
+        try {
+            renderTimed(event);
+        } finally {
+            com.createelectroadditions.perf.Perf.CLIENT.end("render cables", perf);
+            com.createelectroadditions.perf.Perf.CLIENT.period();
+        }
+    }
+
+    private static void renderTimed(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || ClientCables.all().isEmpty()) {
@@ -135,6 +148,7 @@ public final class CableRenderer {
         Frustum frustum = event.getFrustum();
         double renderDistance = mc.options.getEffectiveRenderDistance() * 16.0;
         for (ClientCables.Cable cable : ClientCables.all()) {
+            long tPrep = com.createelectroadditions.perf.Perf.CLIENT.start();
             List<Vector3d> points = renderPoints(cable, partial);
             if (points.size() < 2) {
                 continue;
@@ -156,6 +170,8 @@ public final class CableRenderer {
             }
             // a wire lying still comes out the same every frame: its smoothed curve and the light along it are kept
             Shape shape = SHAPES.computeIfAbsent(cable, c -> new Shape());
+            com.createelectroadditions.perf.Perf.CLIENT.end("cables: points", tPrep);
+            long tShape = com.createelectroadditions.perf.Perf.CLIENT.start();
             shape.bounds = box;
             if (!shape.matches(points)) {
                 shape.store(points);
@@ -167,11 +183,14 @@ public final class CableRenderer {
                 // spread the next refresh out, so not every wire looks its light up on the same frame
                 shape.lightAge = Math.floorMod(cable.id.hashCode(), LIGHT_REFRESH_FRAMES / 2);
             }
+            com.createelectroadditions.perf.Perf.CLIENT.end("cables: smooth+light", tShape);
             int lod = lod(box, camera, renderDistance);
             if (lod < 0) {
                 continue;
             }
+            long tFrames = com.createelectroadditions.perf.Perf.CLIENT.start();
             Frames frames = shape.frames(lod);
+            com.createelectroadditions.perf.Perf.CLIENT.end("cables: frames", tFrames);
             paths.add(frames);
             lights.add(shape.lights);
             if (cable == CableClampTargeting.targeted()) {
@@ -192,11 +211,16 @@ public final class CableRenderer {
             bulbs.clear();
             highlighted = null;
         }
+        long tDraw = com.createelectroadditions.perf.Perf.CLIENT.start();
         VertexConsumer consumer = buffers.getBuffer(solid);
         for (int i = 0; i < paths.size(); i++) {
             drawTube(consumer, pose, paths.get(i), lights.get(i), sprites.get(i), camera, styles.get(i));
         }
+        com.createelectroadditions.perf.Perf.CLIENT.end("cables: vertices", tDraw);
+        long tBatch = com.createelectroadditions.perf.Perf.CLIENT.start();
         buffers.endBatch(solid);
+        com.createelectroadditions.perf.Perf.CLIENT.end("cables: draw call", tBatch);
+        long tGlow = com.createelectroadditions.perf.Perf.CLIENT.start();
 
         consumer = buffers.getBuffer(glowing);
         boolean anyGlow = false;
@@ -218,9 +242,14 @@ public final class CableRenderer {
         if (anyGlow) {
             buffers.endBatch(glowing);
         }
+        com.createelectroadditions.perf.Perf.CLIENT.end("cables: glow", tGlow);
+        long bulbPerf = com.createelectroadditions.perf.Perf.CLIENT.start();
         StringBulbs.render(bulbs, pose, buffers, event.getCamera(), level.getGameTime() + partial, HALF);
+        com.createelectroadditions.perf.Perf.CLIENT.end("render bulbs", bulbPerf);
+        long tTags = com.createelectroadditions.perf.Perf.CLIENT.start();
         CableTags.renderTies(level, event.getPoseStack(), buffers, camera, partial);
         buffers.endBatch(RenderType.cutout());
+        com.createelectroadditions.perf.Perf.CLIENT.end("cables: tags", tTags);
 
         // debug view (debugView config value): every layer the wire's look is made from, each in its own colour
         //   green line + crosses: the physics nodes on the server, red where a node touches something, a big yellow
@@ -333,7 +362,9 @@ public final class CableRenderer {
             }
             for (int i = 0; i < points.size(); i++) {
                 Vector3d p = points.get(i);
-                if (input[i * 3] != p.x || input[i * 3 + 1] != p.y || input[i * 3 + 2] != p.z) {
+                // a plug on a resting physics body still shifts by a hair every frame: less than a millimetre is the same wire
+                if (Math.abs(input[i * 3] - p.x) > STILL || Math.abs(input[i * 3 + 1] - p.y) > STILL
+                        || Math.abs(input[i * 3 + 2] - p.z) > STILL) {
                     return false;
                 }
             }
@@ -352,6 +383,7 @@ public final class CableRenderer {
         }
     }
 
+    private static final double STILL = 1.0e-3;
     private static final Map<ClientCables.Cable, Shape> SHAPES = new WeakHashMap<>();
     // light changes slowly, so a still wire looks it up again only every few frames
     private static final int LIGHT_REFRESH_FRAMES = 20;
@@ -696,6 +728,19 @@ public final class CableRenderer {
                 path.add(full.get(source[i]));
             }
         }
+        // rings on a stretch that runs straight add nothing to the look but cost vertices: only the ones where the
+        // wire turns are kept, and at least one every MAX_RUN so the light and texture still follow along
+        int[] kept = prune(path);
+        if (kept.length < path.size()) {
+            List<Vector3d> thin = new ArrayList<>(kept.length);
+            int[] thinSource = new int[kept.length];
+            for (int i = 0; i < kept.length; i++) {
+                thin.add(path.get(kept[i]));
+                thinSource[i] = source[kept[i]];
+            }
+            path = thin;
+            source = thinSource;
+        }
         int n = path.size();
         Vector3d[] tangents = new Vector3d[n];
         for (int i = 0; i < n; i++) {
@@ -731,6 +776,52 @@ public final class CableRenderer {
             frame[i * 6 + 5] = up.z;
         }
         return new Frames(path, frame, source);
+    }
+
+    // a ring is dropped while the wire runs on within this turn (about 4 degrees) of the way it ran since the last one kept
+    private static final double STRAIGHT_COS = 0.999;
+    private static final double MAX_RUN = 0.75;
+    // the stretch at each plug, where the wire leaves the outlet and bends away, keeps every ring
+    private static final double END_KEEP = EASE_LENGTH + 0.3;
+
+    private static int[] prune(List<Vector3d> path) {
+        int n = path.size();
+        if (n <= 3) {
+            int[] all = new int[n];
+            for (int i = 0; i < n; i++) {
+                all[i] = i;
+            }
+            return all;
+        }
+        double[] along = new double[n];
+        for (int i = 1; i < n; i++) {
+            along[i] = along[i - 1] + path.get(i).distance(path.get(i - 1));
+        }
+        double total = along[n - 1];
+        int[] kept = new int[n];
+        int count = 0;
+        kept[count++] = 0;
+        int last = 0;
+        Vector3d run = new Vector3d();
+        Vector3d next = new Vector3d();
+        for (int i = 1; i < n - 1; i++) {
+            path.get(i).sub(path.get(last), run);
+            path.get(i + 1).sub(path.get(i), next);
+            double runLength = run.length();
+            double nextLength = next.length();
+            if (nextLength < 1.0e-9) {
+                continue;
+            }
+            boolean turns = runLength > 1.0e-9 && run.dot(next) / (runLength * nextLength) < STRAIGHT_COS;
+            // the next stretch would carry the run past MAX_RUN, or the wire bends here: keep this ring
+            boolean nearPlug = along[i] < END_KEEP || total - along[i] < END_KEEP;
+            if (nearPlug || turns || path.get(i + 1).distance(path.get(last)) > MAX_RUN) {
+                kept[count++] = i;
+                last = i;
+            }
+        }
+        kept[count++] = n - 1;
+        return java.util.Arrays.copyOf(kept, count);
     }
 
     // the corner order around a ring, as (side, up) signs; face k runs from corner k to corner k+1

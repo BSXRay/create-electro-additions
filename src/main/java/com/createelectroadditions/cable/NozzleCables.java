@@ -326,6 +326,8 @@ public final class NozzleCables {
         LAST_LIT.remove(cable.id);
         StringLights.removed(level, cable);
         CableElectrics.disconnect(level, cable);
+        PlugLoad.forget(cable);
+        LAST_HAND.remove(cable.id);
         PacketDistributor.sendToPlayersInDimension(level, CablePointsPacket.removal(cable.id));
         if (drop != null) {
             ItemEntity item = new ItemEntity(level, drop.x, drop.y, drop.z, linkItem(cable));
@@ -383,13 +385,20 @@ public final class NozzleCables {
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         for (ServerLevel level : server.getAllLevels()) {
+            long t = com.createelectroadditions.perf.Perf.SERVER.start();
             com.createelectroadditions.dock.DeviceDock.tick(level);
+            com.createelectroadditions.perf.Perf.SERVER.end("device dock", t);
+            t = com.createelectroadditions.perf.Perf.SERVER.start();
             com.createelectroadditions.dock.PlugCoupling.tick(level);
+            com.createelectroadditions.perf.Perf.SERVER.end("plug coupling", t);
+            t = com.createelectroadditions.perf.Perf.SERVER.start();
             com.createelectroadditions.compat.powergrid.PowerGridCompat.tick(level);
+            com.createelectroadditions.perf.Perf.SERVER.end("power grid compat", t);
             long start = System.nanoTime();
             tickLevel(level);
-            perf(level, System.nanoTime() - start);
+            com.createelectroadditions.perf.Perf.SERVER.end("cables", start);
         }
+        com.createelectroadditions.perf.Perf.SERVER.period();
     }
 
     // temporary: how long the wires take each tick, logged now and then
@@ -414,7 +423,9 @@ public final class NozzleCables {
 
     private static void tickLevel(ServerLevel level) {
         NozzleCableSavedData data = NozzleCableSavedData.get(level);
+        long lightsStart = com.createelectroadditions.perf.Perf.SERVER.start();
         StringLights.tick(level, data);
+        com.createelectroadditions.perf.Perf.SERVER.end("string lights", lightsStart);
         Map<UUID, NozzleCableRope> ropes = ropes(level);
         SubLevelPhysicsSystem system = SubLevelPhysicsSystem.get(level);
         if (system == null) {
@@ -952,7 +963,12 @@ public final class NozzleCables {
             remove(level, cable, at);
             return;
         }
-        tension(level, cable, a, b, distance);
+        tension(level, cable, a, b, distance, drag, holds(level).get(cable.id));
+        if (com.createelectroadditions.ModConfig.plugsSlip()) {
+            PlugLoad.check(level, cable, a, b, distance, drag.current);
+        } else {
+            PlugLoad.forget(cable);
+        }
         Hold hold = holds(level).get(cable.id);
         if (hold != null) {
             CableUnstick.near(level, around(drag.current, a, b), cable.subA, cable.subB);
@@ -1026,13 +1042,23 @@ public final class NozzleCables {
 
     // a wire out to its full length pulls on its plugs instead of tearing: a loose plug is dragged along, one in a
     // socket is pulled out, a locked one holds and the other end goes no further
-    private static void tension(ServerLevel level, NozzleCable cable, Vector3d a, Vector3d b, double distance) {
+    // out at its full length the wire pulls its plugs: along the wire, toward where it leaves each plug, so a plug
+    // slides after its wire around corners instead of flying straight at the other plug. a wire held in a hand and
+    // pulled past its length pulls the plugs the same way, out of their sockets too
+    private static void tension(ServerLevel level, NozzleCable cable, Vector3d a, Vector3d b, double distance,
+                                CableDrag drag, @Nullable Hold hold) {
         if (!(level.getBlockEntity(cable.posA) instanceof HoseNozzleBlockEntity pa)
                 || !(level.getBlockEntity(cable.posB) instanceof HoseNozzleBlockEntity pb)) {
             return;
         }
         long now = level.getGameTime();
-        double excess = distance - maxLength(cable.fluid);
+        double max = maxLength(cable.fluid);
+        if (hold != null) {
+            handPull(cable, drag, hold, pa, pb, a, b, max, now);
+            return;
+        }
+        LAST_HAND.remove(cable.id);
+        double excess = distance - max;
         if (excess <= 0.0 || distance < 1.0e-6) {
             return;
         }
@@ -1055,13 +1081,75 @@ public final class NozzleCables {
             boolean heldB = !moverB.grabbers().isEmpty();
             shareA = heldA == heldB ? 0.5 : heldA ? 0.0 : 1.0;
         }
-        Vector3d toB = new Vector3d(b).sub(a).div(distance);
         if (shareA > 0.0) {
-            moverA.setPull(toB, excess * shareA, now);
+            moverA.setPull(alongWire(drag.controls, a, b, true), excess * shareA, now);
         }
         if (shareA < 1.0) {
-            moverB.setPull(new Vector3d(toB).negate(), excess * (1.0 - shareA), now);
+            moverB.setPull(alongWire(drag.controls, b, a, false), excess * (1.0 - shareA), now);
         }
+    }
+
+    // where each held wire's hand was last tick
+    private static final Map<UUID, Vector3d> LAST_HAND = new HashMap<>();
+
+    // a hand pulling a wire with no more wire to give pulls a plug after it: only the plug the hand moves away from,
+    // and only once the wire between them runs tight. a hand moving toward a plug never pulls it
+    private static void handPull(NozzleCable cable, CableDrag drag, Hold hold, HoseNozzleBlockEntity pa,
+                                 HoseNozzleBlockEntity pb, Vector3d a, Vector3d b, double max, long now) {
+        Vector3d last = LAST_HAND.put(cable.id, new Vector3d(hold.hand));
+        if (last == null || drag.pin <= 0 || drag.pin >= drag.controls.size() - 1) {
+            return;
+        }
+        double restA = 0.0;
+        for (int i = 0; i < drag.pin && i < drag.rest.size(); i++) {
+            restA += drag.rest.get(i);
+        }
+        double restB = drag.restLength() - restA;
+        // wire still left to pay out: the plugs give it, nothing is pulled
+        if (drag.restLength() < max - 0.05) {
+            return;
+        }
+        handSide(pa, a, hold.hand, last, restA, drag.controls, b, true, now);
+        handSide(pb, b, hold.hand, last, restB, drag.controls, a, false, now);
+    }
+
+    // how tight the wire between hand and plug must run, as a share of the wire between them
+    private static final double HAND_TIGHT = 0.97;
+    // a hand jerking away faster than this, in blocks a tick, pulls a plain plug out of its socket
+    private static final double HAND_YANK = 0.08;
+
+    private static void handSide(HoseNozzleBlockEntity plug, Vector3d at, Vector3d hand, Vector3d lastHand, double sideRest,
+                                 List<Vector3d> points, Vector3d other, boolean fromA, long now) {
+        double straight = at.distance(hand);
+        double away = straight - at.distance(lastHand);
+        if (away <= 0.01 || straight < sideRest * HAND_TIGHT) {
+            return;
+        }
+        if (plug.isDocked() && !(plug.dockedTarget() instanceof com.createelectroadditions.dock.PlugCoupling)) {
+            if (away < HAND_YANK || !plug.canSlip(now)) {
+                return;
+            }
+            plug.forceUndock();
+        }
+        mover(plug).setPull(alongWire(points, at, other, fromA), Math.max(straight - sideRest, 0.0) + away * 4.0, now);
+    }
+
+    // how far along the wire the plug is pulled toward
+    private static final double LEAD = 0.75;
+
+    // the way the wire runs from a plug: toward its first point a little way out, else straight at the other plug
+    private static Vector3d alongWire(List<Vector3d> points, Vector3d plug, Vector3d other, boolean fromA) {
+        if (points != null) {
+            for (int k = 1; k < points.size(); k++) {
+                Vector3d p = points.get(fromA ? k : points.size() - 1 - k);
+                double d = p.distance(plug);
+                if (d >= LEAD) {
+                    return new Vector3d(p).sub(plug).div(d);
+                }
+            }
+        }
+        double d = other.distance(plug);
+        return d < 1.0e-6 ? new Vector3d(0, 1, 0) : new Vector3d(other).sub(plug).div(d);
     }
 
     // held in a socket: a plug that may slip is pulled out once the wire is over by enough, then it is loose

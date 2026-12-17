@@ -54,13 +54,23 @@ public final class StringLights {
     private StringLights() {
     }
 
+    // the plugs that carry a string's load, gathered once a tick instead of once per plug
+    private static final Map<ResourceKey<Level>, Set<BlockPos>> LOAD_PLUGS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, Long> LOAD_PLUGS_TICK = new ConcurrentHashMap<>();
+
     private static boolean carriesLoad(ServerLevel level, BlockPos pos) {
-        for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
-            if (cable.lights && cable.posA.equals(pos)) {
-                return true;
+        long now = level.getGameTime();
+        if (LOAD_PLUGS_TICK.getOrDefault(level.dimension(), Long.MIN_VALUE) != now) {
+            Set<BlockPos> plugs = new java.util.HashSet<>();
+            for (NozzleCable cable : NozzleCableSavedData.get(level).all()) {
+                if (cable.lights) {
+                    plugs.add(cable.posA);
+                }
             }
+            LOAD_PLUGS.put(level.dimension(), plugs);
+            LOAD_PLUGS_TICK.put(level.dimension(), now);
         }
-        return false;
+        return LOAD_PLUGS.get(level.dimension()).contains(pos);
     }
 
     // --- the load, from the plug's own device ---

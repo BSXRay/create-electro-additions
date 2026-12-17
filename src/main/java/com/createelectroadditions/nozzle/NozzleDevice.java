@@ -23,6 +23,12 @@ public class NozzleDevice extends SimpleElectricalDevice {
     // pressed against a power grid block, the plug carries the current that block draws there
     @Override
     public void preTick(BridgeCollector bridges) {
+        long perf = com.createelectroadditions.perf.Perf.SERVER.start();
+        preTickTimed(bridges);
+        com.createelectroadditions.perf.Perf.SERVER.end("plug device pre", perf);
+    }
+
+    private void preTickTimed(BridgeCollector bridges) {
         super.preTick(bridges);
         com.createelectroadditions.cable.StringLights.preTick(level, pos, bridges);
         double[] source = PowerGridCompat.ceeSource(level, pos);
@@ -34,6 +40,12 @@ public class NozzleDevice extends SimpleElectricalDevice {
 
     @Override
     public void postTick(SimulationResults results) {
+        long perf = com.createelectroadditions.perf.Perf.SERVER.start();
+        postTickTimed(results);
+        com.createelectroadditions.perf.Perf.SERVER.end("plug device post", perf);
+    }
+
+    private void postTickTimed(SimulationResults results) {
         super.postTick(results);
         com.createelectroadditions.cable.StringLights.postTick(level, pos, results);
         if (PowerGridCompat.LOADED) {

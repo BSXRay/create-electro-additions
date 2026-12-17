@@ -248,6 +248,12 @@ public final class ClientCables {
 
     // called by the mixin each time sable advanced its own interpolation
     public static void onSableTick(double tickPointer) {
+        long perf = com.createelectroadditions.perf.Perf.CLIENT.start();
+        sableTickTimed(tickPointer);
+        com.createelectroadditions.perf.Perf.CLIENT.end("cable sync tick", perf);
+    }
+
+    private static void sableTickTimed(double tickPointer) {
         if (tickPointer != sablePointer) {
             sablePointer = tickPointer;
             sableAdvanced = true;
@@ -281,6 +287,12 @@ public final class ClientCables {
 
     // runs after the level ticked, so sable's pointer for this tick is already in
     public static void tick() {
+        long perf = com.createelectroadditions.perf.Perf.CLIENT.start();
+        tickTimed();
+        com.createelectroadditions.perf.Perf.CLIENT.end("cable client tick", perf);
+    }
+
+    private static void tickTimed() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != lastLevel) {
             CABLES.clear();

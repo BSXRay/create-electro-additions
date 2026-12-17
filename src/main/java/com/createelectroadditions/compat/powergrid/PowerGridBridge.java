@@ -165,7 +165,7 @@ final class PowerGridBridge {
                     line.signPg = signPg;
                 }
                 if (flipped || level.getGameTime() % 40 == 0) {
-                    CreateElectroAdditions.LOGGER.info((flipped ? "[pg bridge] FLIP " : "[pg bridge] ") + "{} wire: e={} v={} i={} | block: e={} v={} i={} | z={}",
+                    CreateElectroAdditions.LOGGER.debug((flipped ? "[pg bridge] FLIP " : "[pg bridge] ") + "{} wire: e={} v={} i={} | block: e={} v={} i={} | z={}",
                             nozzle.getBlockPos().toShortString(), fmt(line.eCee), fmt(line.vCee), fmt(line.iCee),
                             fmt(line.ePg), fmt(line.vPg), fmt(line.iPg), fmt(line.z));
                 }

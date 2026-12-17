@@ -40,6 +40,8 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
     // the current through the plug at the input, synced for the ammeter
     // the current on L1, L2 and L3 at the input, and whether the plug there carries three phases
     private final float[] phases = new float[3];
+    // server only: L1, L2 and L3 through the main switch in the last solve, see SocketConnectorDevice
+    private final double[] measured = new double[3];
     private final float[] sentPhases = {-1, -1, -1};
     private boolean threePhase;
     // client only: the needle, 0 at rest to 1 at the config's max current, chasing the current
@@ -63,6 +65,16 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
 
     @Override
     public void tick() {
+        com.createelectroadditions.perf.Perf perf = com.createelectroadditions.perf.Perf.of(level);
+        long started = perf.start();
+        try {
+            tickTimed();
+        } finally {
+            perf.end("tick power strip", started);
+        }
+    }
+
+    private void tickTimed() {
         super.tick();
         if (level == null) {
             return;
@@ -78,17 +90,17 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
             syncSwitches(server);
             HoseNozzleBlockEntity in = ports[0].plug;
             boolean plugged = in != null && !in.isRemoved() && ports[0].docked;
-            double[] each = plugged ? com.createelectroadditions.cable.CableElectrics.conductorCurrents(server, in.getBlockPos()) : new double[5];
-            // conductors 0, 2 and 3 are L1, L2 and L3
-            phases[0] = (float) each[0];
-            phases[1] = (float) each[2];
-            phases[2] = (float) each[3];
+            // the current the device measured through the main switch, none once nothing is plugged in
+            for (int i = 0; i < 3; i++) {
+                phases[i] = plugged ? (float) measured[i] : 0.0f;
+            }
             boolean three = plugged && in.getBlockState().getBlock() instanceof com.createelectroadditions.nozzle.HoseNozzleBlock
                     && (phases[1] > 0.01f || phases[2] > 0.01f);
             boolean changed = three != threePhase;
             threePhase = three;
             for (int i = 0; i < 3; i++) {
-                if (Math.abs(phases[i] - sentPhases[i]) > Math.max(0.5f, sentPhases[i] * 0.02f)) {
+                // a change of a hundredth of an amp or two percent shows, so small loads read right too
+                if (Math.abs(phases[i] - sentPhases[i]) > Math.max(0.01f, sentPhases[i] * 0.02f)) {
                     changed = true;
                 }
             }
@@ -107,12 +119,25 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
     private void syncSwitches(net.minecraft.server.level.ServerLevel server) {
         BlockState state = getBlockState();
         var sd = com.george_vi.electroenergetics.simulation.infrastructure.InfrastructureSavedData.load(server);
-        link(server, sd, PowerStripBlock.INPUT, PowerStripBlock.BUS, switches[0]);
+        // the power conductors run through the switches as parts of the circuit, see SocketConnectorDevice: only the
+        // data line is still a contact, and the power contacts an older strip made come off
+        link(server, sd, power(PowerStripBlock.INPUT), power(PowerStripBlock.BUS), false);
+        link(server, sd, data(PowerStripBlock.INPUT), data(PowerStripBlock.BUS), switches[0]);
         for (int k = 0; k < 3; k++) {
-            link(server, sd, PowerStripBlock.BUS, PowerStripBlock.outputNodes(k), switches[k + 1]);
+            link(server, sd, power(PowerStripBlock.BUS), power(PowerStripBlock.outputNodes(k)), false);
+            link(server, sd, data(PowerStripBlock.BUS), data(PowerStripBlock.outputNodes(k)), switches[k + 1]);
         }
         // the input once went straight to the first output, an older strip may still have those links
         link(server, sd, PowerStripBlock.INPUT, PowerStripBlock.outputNodes(0), false);
+    }
+
+    // L1, N, L2 and L3 of a set of five conductors, and the data line on its own
+    private static int[] power(int[] nodes) {
+        return java.util.Arrays.copyOf(nodes, 4);
+    }
+
+    private static int[] data(int[] nodes) {
+        return new int[] {nodes[4]};
     }
 
     // joins each node of a to the same conductor's node of b by a contact, or parts them
@@ -180,6 +205,10 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
                 .append(net.minecraft.network.chat.Component.literal(String.format(java.util.Locale.ROOT, "%.2f ", amps)))
                 .append(net.minecraft.network.chat.Component.translatable("electroenergetics.generic.amps"))
                 .withStyle(net.minecraft.ChatFormatting.AQUA);
+    }
+
+    void measured(double[] amps) {
+        System.arraycopy(amps, 0, measured, 0, 3);
     }
 
     public void toggle(int which) {

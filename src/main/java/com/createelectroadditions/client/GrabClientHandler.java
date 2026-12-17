@@ -345,10 +345,20 @@ public final class GrabClientHandler {
         double share = length / max;
         net.minecraft.ChatFormatting color = share < 0.75 ? net.minecraft.ChatFormatting.GREEN
                 : share < 0.95 ? net.minecraft.ChatFormatting.YELLOW : net.minecraft.ChatFormatting.RED;
-        mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
-                fluid ? "create_electro_additions.hose.length" : "create_electro_additions.cable.length",
+        net.minecraft.network.chat.MutableComponent text = net.minecraft.network.chat.Component.translatable(
+                fluid ? "create_electro_additions.hose.length" : cable.lights() ? "create_electro_additions.lights.length" : "create_electro_additions.cable.length",
                 String.format(java.util.Locale.ROOT, "%.1f", Math.min(length, max)), String.format(java.util.Locale.ROOT, "%.0f", max))
-                .withStyle(color), true);
+                .withStyle(color);
+        // a wire also shows its resistance: the heavily insulated wire's per metre, over its length
+        if (!fluid) {
+            double ohms = com.george_vi.electroenergetics.CEEWireTypes.HEAVILY_INSULATED.get().getResistance() * length;
+            String value = ohms < 1.0 ? String.format(java.util.Locale.ROOT, "%.0f m\u03a9", ohms * 1000.0)
+                    : String.format(java.util.Locale.ROOT, "%.2f \u03a9", ohms);
+            text.append(net.minecraft.network.chat.Component.literal("  |  ").withStyle(net.minecraft.ChatFormatting.DARK_GRAY))
+                    .append(net.minecraft.network.chat.Component.translatable("create_electro_additions.cable.resistance", value)
+                            .withStyle(net.minecraft.ChatFormatting.AQUA));
+        }
+        mc.player.displayClientMessage(text, true);
     }
 
     public static boolean onScroll(double deltaY) {

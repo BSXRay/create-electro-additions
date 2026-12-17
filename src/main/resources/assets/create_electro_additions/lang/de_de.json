@@ -15,6 +15,8 @@
   "create_electro_additions.strip.on": "Hauptschalter: an",
   "create_electro_additions.strip.off": "Hauptschalter: aus",
   "create_electro_additions.cable.length": "Kabel %s / %s Blöcke",
+  "create_electro_additions.lights.length": "Lichterkette %s / %s Blöcke",
+  "create_electro_additions.cable.resistance": "Widerstand %s",
   "create_electro_additions.hose.length": "Schlauch %s / %s Blöcke",
   "create_electro_additions.lock.title": "Verriegelungsring",
   "create_electro_additions.lock.locked": "Verriegelt",

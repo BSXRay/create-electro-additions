@@ -15,6 +15,8 @@
   "create_electro_additions.strip.on": "Main switch: on",
   "create_electro_additions.strip.off": "Main switch: off",
   "create_electro_additions.cable.length": "Cable %s / %s blocks",
+  "create_electro_additions.lights.length": "String lights %s / %s blocks",
+  "create_electro_additions.cable.resistance": "Resistance %s",
   "create_electro_additions.hose.length": "Hose %s / %s blocks",
   "create_electro_additions.lock.title": "Lock Ring",
   "create_electro_additions.lock.locked": "Locked",

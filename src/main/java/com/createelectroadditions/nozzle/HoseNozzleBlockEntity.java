@@ -118,6 +118,16 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
 
     @Override
     public void tick() {
+        com.createelectroadditions.perf.Perf perf = com.createelectroadditions.perf.Perf.of(level);
+        long started = perf.start();
+        try {
+            tickTimed();
+        } finally {
+            perf.end("tick plug", started);
+        }
+    }
+
+    private void tickTimed() {
         super.tick();
         if (level instanceof ServerLevel server) {
             tickGrabSync();
@@ -149,9 +159,10 @@ public class HoseNozzleBlockEntity extends SmartBlockEntity implements BlockEnti
         return from != null && level != null && level.getBlockEntity(from) instanceof HoseNozzleBlockEntity peer ? peer : null;
     }
 
-    // pulled out of its socket by its cable: never while locked, or while a player has the ring open
+    // pulled out of its socket by its cable, only with the slipUnderLoad config on: never while locked, or while a
+    // player has the ring open. with it off no plug ever comes out on its own
     public boolean canSlip(long now) {
-        return !locked && undockSafety <= 0 && now >= ringHeldUntil;
+        return com.createelectroadditions.ModConfig.plugsSlip() && !locked && undockSafety <= 0 && now >= ringHeldUntil;
     }
 
     // the pull of a cable pulled out to its full length, set each server tick, see NozzleCables.tension

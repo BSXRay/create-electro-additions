@@ -19,6 +19,16 @@ public class HoseNozzleRenderer extends SafeBlockEntityRenderer<HoseNozzleBlockE
     @Override
     protected void renderSafe(HoseNozzleBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer, int light, int overlay) {
+        long perf = com.createelectroadditions.perf.Perf.CLIENT.start();
+        try {
+            renderTimed(be, partialTicks, ms, buffer, light, overlay);
+        } finally {
+            com.createelectroadditions.perf.Perf.CLIENT.end("render plug", perf);
+        }
+    }
+
+    private void renderTimed(HoseNozzleBlockEntity be, float partialTicks, PoseStack ms,
+                              MultiBufferSource buffer, int light, int overlay) {
         if (be.visualized) return;
 
         BlockState state = be.getBlockState();
