@@ -3,7 +3,7 @@
   "package": "com.createelectroadditions.mixin",
   "compatibilityLevel": "JAVA_21",
   "minVersion": "0.8",
-  "client": ["GrabHandPoseMixin", "ClientSubLevelContainerCableMixin", "WireInteractionHandlerCableMixin", "ClampMeterItemCableMixin"],
+  "client": ["GrabHandPoseMixin", "ClientSubLevelContainerCableMixin", "WireInteractionHandlerCableMixin", "ClampMeterItemCableMixin", "CatnipValueEntryAccessor", "CatnipNumberEntryMixin"],
   "mixins": ["CableGraphDataPlugMixin", "PipeRimHoseConnectorMixin"],
   "injectors": { "defaultRequire": 1 }
 }
