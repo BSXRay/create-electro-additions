@@ -15,7 +15,7 @@ An addon for [Create: Electro Energetics](https://github.com/george8188625/Creat
 - **Three Phase and DATA sockets**: three phase power, and signals for the ComputerCraft addon.
 - **Fluid Plug, Fluid Hose and Hose Connector**: move fluids through a hose.
 - **Cables and hoses** sag, swing and can be grabbed and carried.
-- **Dyeable** plugs and sockets.
+- **Dyeable** plugs, cables and sockets.
 - **Power Distributor**: shows the current on its input, per phase (L1, L2, L3) when three phase power runs through it.
 - **Grow Bulb**: a taller bulb that makes plants nearby grow faster. Radius and speed are set in the config.
 - **Electric Heater and Thermostat** (with Cold Sweat installed): a room heater that glows as it heats, up to 3 side by side join into one. It needs at least 1 kV and gives its full 50 kW at 10 kV. The thermostat finds the room it hangs in, links every heater facing into it and holds the room at the temperature you set. Bigger rooms need more power.
