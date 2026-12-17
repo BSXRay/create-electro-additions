@@ -1,0 +1,36 @@
+{
+   "elements" : [
+      {
+         "faces" : {
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  10,
+                  6,
+                  10.5,
+                  9
+               ]
+            }
+         },
+         "from" : [
+            7.75,
+            9,
+            1.12
+         ],
+         "name" : "room_needle",
+         "to" : [
+            8.25,
+            11.6,
+            1.12
+         ]
+      }
+   ],
+   "texture_size" : [
+      64,
+      64
+   ],
+   "textures" : {
+      "0" : "create_electro_additions:block/thermostat/thermostat",
+      "particle" : "create_electro_additions:block/thermostat/thermostat"
+   }
+}

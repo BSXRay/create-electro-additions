@@ -201,6 +201,11 @@ public final class DeviceDock implements IDockable {
 
     // the two nodes closest to the docked side, in id order so the conductors always meet the same nodes
     private static int[] nodesNearest(ServerLevel level, BlockPos pos, BlockState state, Vec3 normal) {
+        // a three phase alternator's brushes: node 0 is the star point, 1 to 3 the phases. the plug takes all four, the
+        // star point on N and the phases on L1, L2 and L3, so it carries the whole three phase supply
+        if (state.getBlock() instanceof com.george_vi.electroenergetics.content.rotor.ThreePhaseAlternatorBrushesBlock) {
+            return new int[] {1, 0, 2, 3};
+        }
         Map<Integer, Vec3> positions;
         try {
             positions = ((ElectricalDeviceBlock<?>) state.getBlock()).getNodePositions(level, pos, state);

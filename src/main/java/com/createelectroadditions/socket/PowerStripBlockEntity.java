@@ -94,8 +94,10 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
             for (int i = 0; i < 3; i++) {
                 phases[i] = plugged ? (float) measured[i] : 0.0f;
             }
+            // three phase once current runs on L2 or L3, and so it stays while the plug is in: a single phase load
+            // only ever uses L1 and N, and shows as one current
             boolean three = plugged && in.getBlockState().getBlock() instanceof com.createelectroadditions.nozzle.HoseNozzleBlock
-                    && (phases[1] > 0.01f || phases[2] > 0.01f);
+                    && (threePhase || phases[1] > 0.01f || phases[2] > 0.01f);
             boolean changed = three != threePhase;
             threePhase = three;
             for (int i = 0; i < 3; i++) {
@@ -172,12 +174,8 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
         if (threePhase) {
             String[] names = {"L1", "L2", "L3"};
             for (int i = 0; i < 3; i++) {
-                tooltip.add(ampLine(names[i] + "  ", phases[i]));
+                tooltip.add(ampLine(names[i] + " = ", phases[i]));
             }
-            tooltip.add(net.minecraft.network.chat.Component.literal("     ")
-                    .append(net.minecraft.network.chat.Component.translatable("create_electro_additions.strip.average"))
-                    .withStyle(net.minecraft.ChatFormatting.GRAY));
-            tooltip.add(ampLine("", average()));
         } else {
             tooltip.add(ampLine("", phases[0]));
         }
@@ -195,9 +193,9 @@ public class PowerStripBlockEntity extends SmartBlockEntity implements PlugSeatH
         return true;
     }
 
-    // what the needle shows: the mean of the three phases, or the one current of a single phase plug
+    // what the needle shows: the highest of the three phases, or the one current of a single phase plug
     private float average() {
-        return threePhase ? (phases[0] + phases[1] + phases[2]) / 3.0f : phases[0];
+        return threePhase ? Math.max(phases[0], Math.max(phases[1], phases[2])) : phases[0];
     }
 
     private static net.minecraft.network.chat.Component ampLine(String label, float amps) {

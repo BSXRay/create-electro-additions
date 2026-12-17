@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    { "item": "electroenergetics:bulb" },
+    { "item": "minecraft:glass_pane" },
+    { "item": "minecraft:bone_meal" },
+    { "item": "minecraft:purple_dye" }
+  ],
+  "result": { "id": "create_electro_additions:grow_bulb", "count": 1 }
+}

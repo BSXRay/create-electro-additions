@@ -1,0 +1,36 @@
+{
+   "elements" : [
+      {
+         "faces" : {
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  11,
+                  6,
+                  11.5,
+                  9
+               ]
+            }
+         },
+         "from" : [
+            7.8,
+            9,
+            1.18
+         ],
+         "name" : "target_needle",
+         "to" : [
+            8.2,
+            11.3,
+            1.18
+         ]
+      }
+   ],
+   "texture_size" : [
+      64,
+      64
+   ],
+   "textures" : {
+      "0" : "create_electro_additions:block/thermostat/thermostat",
+      "particle" : "create_electro_additions:block/thermostat/thermostat"
+   }
+}

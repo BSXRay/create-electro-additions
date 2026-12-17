@@ -27,6 +27,9 @@ public class CreateElectroAdditions {
     public CreateElectroAdditions(IEventBus modBus, ModContainer modContainer) {
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, ModConfig.SPEC);
         ModRegistry.register(modBus);
+        if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED) {
+            com.createelectroadditions.compat.coldsweat.ColdSweatHeat.register();
+        }
         modBus.addListener(CreateElectroAdditions::registerPackets);
         modBus.addListener(com.createelectroadditions.fluid.FluidHoses::registerCapabilities);
         NeoForge.EVENT_BUS.addListener(NozzleCables::onServerTick);
@@ -49,6 +52,7 @@ public class CreateElectroAdditions {
         r.playToServer(GrabStopPacket.TYPE, GrabStopPacket.STREAM_CODEC, GrabStopPacket::handle);
         r.playToServer(GrabUndockPacket.TYPE, GrabUndockPacket.STREAM_CODEC, GrabUndockPacket::handle);
         r.playToServer(com.createelectroadditions.network.PlugUncouplePacket.TYPE, com.createelectroadditions.network.PlugUncouplePacket.STREAM_CODEC, com.createelectroadditions.network.PlugUncouplePacket::handle);
+        r.playToServer(com.createelectroadditions.heat.ThermostatSettingsPacket.TYPE, com.createelectroadditions.heat.ThermostatSettingsPacket.STREAM_CODEC, com.createelectroadditions.heat.ThermostatSettingsPacket::handle);
         r.playToServer(CableLinkPacket.TYPE, CableLinkPacket.STREAM_CODEC, CableLinkPacket::handle);
         r.playToServer(com.createelectroadditions.network.CableHoldPacket.TYPE, com.createelectroadditions.network.CableHoldPacket.STREAM_CODEC, com.createelectroadditions.network.CableHoldPacket::handle);
         r.playToServer(com.createelectroadditions.network.CableDecoratePacket.TYPE, com.createelectroadditions.network.CableDecoratePacket.STREAM_CODEC, com.createelectroadditions.network.CableDecoratePacket::handle);

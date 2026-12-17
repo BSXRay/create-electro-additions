@@ -24,6 +24,12 @@ public final class ModPartialModels {
             of("block/hatch/industrial/power_strip_switch_out3_off")};
     // the paper name tag clipped round a wire, from the computercraft electro energetics addon
     public static final PartialModel CABLE_NAME_TAG = of("block/cable/name_tag");
+    // the electric heater's glowing rods for each place in its row, and the thermostat's hands and knob
+    public static final PartialModel[] HEATER_GLOW = {of("block/electric_heater/single_glow"), of("block/electric_heater/first_glow"),
+            of("block/electric_heater/middle_glow"), of("block/electric_heater/last_glow")};
+    public static final PartialModel THERMOSTAT_ACTUAL = of("block/thermostat/actual_gauge");
+    public static final PartialModel THERMOSTAT_TARGET = of("block/thermostat/target_gauge");
+    public static final PartialModel THERMOSTAT_KNOB = of("block/thermostat/knob");
 
     public static final PartialModel SOCKET_BASE = socket("block/hatch/industrial/base");
     public static final PartialModel SOCKET_BASE_POWERED = socket("block/hatch/industrial/base_powered");

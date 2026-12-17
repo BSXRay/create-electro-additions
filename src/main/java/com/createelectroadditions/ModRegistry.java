@@ -133,6 +133,49 @@ public final class ModRegistry {
                     (pos, state) -> new com.createelectroadditions.socket.PowerStripBlockEntity(ModRegistry.POWER_STRIP_BE.get(), pos, state),
                     POWER_STRIP.get(), POWER_STRIP_PHYSICS.get()).build(null));
 
+    // electro energetics' bulb, long and violet: it draws more power and makes the plants around it grow
+    public static final DeferredHolder<Block, com.createelectroadditions.grow.GrowBulbBlock> GROW_BULB =
+            BLOCKS.register("grow_bulb", () -> new com.createelectroadditions.grow.GrowBulbBlock(BlockBehaviour.Properties.of()
+                    .mapColor(net.minecraft.world.level.material.MapColor.COLOR_PURPLE).strength(0.3f)
+                    .sound(net.minecraft.world.level.block.SoundType.GLASS).noOcclusion()
+                    .lightLevel(state -> state.getValue(com.george_vi.electroenergetics.content.bulb.BulbBlock.LIGHT))));
+    public static final DeferredHolder<Item, BlockItem> GROW_BULB_ITEM = ITEMS.registerSimpleBlockItem(GROW_BULB);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.createelectroadditions.grow.GrowBulbBlockEntity>> GROW_BULB_BE =
+            BLOCK_ENTITIES.register("grow_bulb", () -> BlockEntityType.Builder.of(
+                    (pos, state) -> new com.createelectroadditions.grow.GrowBulbBlockEntity(ModRegistry.GROW_BULB_BE.get(), pos, state),
+                    GROW_BULB.get()).build(null));
+    public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<com.george_vi.electroenergetics.content.bulb.BulbDevice>> GROW_BULB_DEVICE =
+            DEVICES.register("grow_bulb", () -> new SimulatedDeviceType<>(
+                    CreateElectroAdditions.id("grow_bulb"),
+                    (type, level, pos, sd) -> new com.createelectroadditions.grow.GrowBulbDevice(level, pos, sd, type)));
+
+    // with Cold Sweat installed: the electric heater, in rows of up to three, and the thermostat that runs them
+    private static final boolean HEAT = com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED;
+    private static BlockBehaviour.Properties heaterProperties() {
+        return BlockBehaviour.Properties.of().mapColor(net.minecraft.world.level.material.MapColor.METAL).strength(2.0f)
+                .sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion().requiresCorrectToolForDrops();
+    }
+    public static final DeferredHolder<Block, com.createelectroadditions.heat.ElectricHeaterBlock> ELECTRIC_HEATER = HEAT
+            ? BLOCKS.register("electric_heater", () -> new com.createelectroadditions.heat.ElectricHeaterBlock(heaterProperties())) : null;
+    public static final DeferredHolder<Item, BlockItem> ELECTRIC_HEATER_ITEM = HEAT ? ITEMS.registerSimpleBlockItem(ELECTRIC_HEATER) : null;
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.createelectroadditions.heat.HeaterBlockEntity>> HEATER_BE = HEAT
+            ? BLOCK_ENTITIES.register("electric_heater", () -> BlockEntityType.Builder.of(
+                    (pos, state) -> new com.createelectroadditions.heat.HeaterBlockEntity(ModRegistry.HEATER_BE.get(), pos, state),
+                    ELECTRIC_HEATER.get()).build(null)) : null;
+    public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<com.createelectroadditions.heat.HeaterDevice>> HEATER_DEVICE = HEAT
+            ? DEVICES.register("electric_heater", () -> new SimulatedDeviceType<>(
+                    CreateElectroAdditions.id("electric_heater"),
+                    (type, level, pos, sd) -> new com.createelectroadditions.heat.HeaterDevice(level, pos, sd, type))) : null;
+    public static final DeferredHolder<Block, com.createelectroadditions.heat.ThermostatBlock> THERMOSTAT = HEAT
+            ? BLOCKS.register("thermostat", () -> new com.createelectroadditions.heat.ThermostatBlock(BlockBehaviour.Properties.of()
+                    .mapColor(net.minecraft.world.level.material.MapColor.METAL).strength(0.5f)
+                    .sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion().noCollission())) : null;
+    public static final DeferredHolder<Item, BlockItem> THERMOSTAT_ITEM = HEAT ? ITEMS.registerSimpleBlockItem(THERMOSTAT) : null;
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.createelectroadditions.heat.ThermostatBlockEntity>> THERMOSTAT_BE = HEAT
+            ? BLOCK_ENTITIES.register("thermostat", () -> BlockEntityType.Builder.of(
+                    (pos, state) -> new com.createelectroadditions.heat.ThermostatBlockEntity(ModRegistry.THERMOSTAT_BE.get(), pos, state),
+                    THERMOSTAT.get()).build(null)) : null;
+
     // electro energetics device behind the socket's two copper wire nodes
     public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<SocketConnectorDevice>> SOCKET_CONNECTOR_DEVICE =
             DEVICES.register("nozzle_socket_connector", () -> new SimulatedDeviceType<>(
@@ -201,6 +244,11 @@ public final class ModRegistry {
                         // electro energetics' heavily insulated wire, what a cable between two plugs is made of
                         output.accept(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(com.createelectroadditions.cable.NozzleCables.WIRE_ITEM));
                         output.accept(ModRegistry.STRING_LIGHTS.get());
+                        output.accept(GROW_BULB_ITEM.get());
+                        if (HEAT) {
+                            output.accept(ELECTRIC_HEATER_ITEM.get());
+                            output.accept(THERMOSTAT_ITEM.get());
+                        }
                         output.accept(POWER_STRIP_ITEM.get());
                         output.accept(POWER_STRIP_PHYSICS_ITEM.get());
                         output.accept(HOSE_CONNECTOR_ITEM.get());

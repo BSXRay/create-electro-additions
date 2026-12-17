@@ -1,0 +1,64 @@
+{
+   "variants" : {
+      "facing=east,part=first" : {
+         "model" : "create_electro_additions:block/electric_heater/first",
+         "y" : 90
+      },
+      "facing=east,part=last" : {
+         "model" : "create_electro_additions:block/electric_heater/last",
+         "y" : 90
+      },
+      "facing=east,part=middle" : {
+         "model" : "create_electro_additions:block/electric_heater/middle",
+         "y" : 90
+      },
+      "facing=east,part=single" : {
+         "model" : "create_electro_additions:block/electric_heater/single",
+         "y" : 90
+      },
+      "facing=north,part=first" : {
+         "model" : "create_electro_additions:block/electric_heater/first"
+      },
+      "facing=north,part=last" : {
+         "model" : "create_electro_additions:block/electric_heater/last"
+      },
+      "facing=north,part=middle" : {
+         "model" : "create_electro_additions:block/electric_heater/middle"
+      },
+      "facing=north,part=single" : {
+         "model" : "create_electro_additions:block/electric_heater/single"
+      },
+      "facing=south,part=first" : {
+         "model" : "create_electro_additions:block/electric_heater/first",
+         "y" : 180
+      },
+      "facing=south,part=last" : {
+         "model" : "create_electro_additions:block/electric_heater/last",
+         "y" : 180
+      },
+      "facing=south,part=middle" : {
+         "model" : "create_electro_additions:block/electric_heater/middle",
+         "y" : 180
+      },
+      "facing=south,part=single" : {
+         "model" : "create_electro_additions:block/electric_heater/single",
+         "y" : 180
+      },
+      "facing=west,part=first" : {
+         "model" : "create_electro_additions:block/electric_heater/first",
+         "y" : 270
+      },
+      "facing=west,part=last" : {
+         "model" : "create_electro_additions:block/electric_heater/last",
+         "y" : 270
+      },
+      "facing=west,part=middle" : {
+         "model" : "create_electro_additions:block/electric_heater/middle",
+         "y" : 270
+      },
+      "facing=west,part=single" : {
+         "model" : "create_electro_additions:block/electric_heater/single",
+         "y" : 270
+      }
+   }
+}

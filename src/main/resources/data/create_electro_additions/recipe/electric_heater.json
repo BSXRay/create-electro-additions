@@ -1,0 +1,12 @@
+{
+  "neoforge:conditions": [{ "type": "neoforge:mod_loaded", "modid": "cold_sweat" }],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["SSS", "CHC", "SSS"],
+  "key": {
+    "S": { "item": "create:iron_sheet" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "H": { "item": "electroenergetics:resistive_heater" }
+  },
+  "result": { "id": "create_electro_additions:electric_heater", "count": 1 }
+}

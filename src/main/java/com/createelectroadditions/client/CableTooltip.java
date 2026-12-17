@@ -28,13 +28,26 @@ public final class CableTooltip {
         } catch (IllegalArgumentException | IllegalStateException e) {
             CreateElectroAdditions.LOGGER.warn("Heavily insulated wire already has electric stats, nozzle wire stats not shown", e);
         }
+        // one heater's rods: their resistance, the voltage of full power and the power there
+        if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED) {
+            try {
+                ElectricStatsTooltipModifier.ALL_ENTRIES.register(com.createelectroadditions.ModRegistry.ELECTRIC_HEATER_ITEM.get(), new ElectricStatsTooltipModifier.ElectricStatSet()
+                        .addResistance(() -> com.createelectroadditions.heat.HeaterDevice.OHMS)
+                        .addMaxVoltage(() -> com.createelectroadditions.heat.HeaterDevice.FULL_VOLTS)
+                        .addMaxPower(() -> com.createelectroadditions.heat.HeaterDevice.FULL_VOLTS * com.createelectroadditions.heat.HeaterDevice.FULL_VOLTS
+                                / com.createelectroadditions.heat.HeaterDevice.OHMS));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                CreateElectroAdditions.LOGGER.warn("Electric heater stats not shown", e);
+            }
+        }
+        // the grow bulb's numbers: its resistance, the most voltage it holds before it burns out and the power it draws there
         try {
-            ElectricStatsTooltipModifier.ALL_ENTRIES.register(com.createelectroadditions.ModRegistry.STRING_LIGHTS.get(), new ElectricStatsTooltipModifier.ElectricStatSet()
-                    .addResistancePerMeter(() -> CEEWireTypes.HEAVILY_INSULATED.get().getResistance())
-                    .addMaxVoltage(ModConfig::insulationVoltage)
-                    .addMaxCurrent(ModConfig::maxCurrent));
+            ElectricStatsTooltipModifier.ALL_ENTRIES.register(com.createelectroadditions.ModRegistry.GROW_BULB_ITEM.get(), new ElectricStatsTooltipModifier.ElectricStatSet()
+                    .addResistance(CableTooltip::growOhms)
+                    .addMaxVoltage(com.createelectroadditions.grow.GrowBulbDevice::maxVolts)
+                    .addMaxPower(() -> Math.pow(com.createelectroadditions.grow.GrowBulbDevice.maxVolts(), 2) / growOhms()));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            CreateElectroAdditions.LOGGER.warn("String lights stats not shown", e);
+            CreateElectroAdditions.LOGGER.warn("Grow bulb stats not shown", e);
         }
     }
 
@@ -49,9 +62,39 @@ public final class CableTooltip {
             event.getToolTip().add(2, Component.translatable("create_electro_additions.lights.power",
                     Component.literal((int) com.createelectroadditions.cable.StringLights.WATTS + " W").withStyle(ChatFormatting.GOLD))
                     .withStyle(ChatFormatting.GRAY));
+            // the same stats block as the heavily insulated wire, read from the wire's own entry: it carries the same
+            new ElectricStatsTooltipModifier(BuiltInRegistries.ITEM.get(NozzleCables.WIRE_ITEM)).modify(event);
+        } else if (event.getItemStack().is(com.createelectroadditions.ModRegistry.GROW_BULB_ITEM.get())) {
+            growTooltip(event.getToolTip());
+            new ElectricStatsTooltipModifier(com.createelectroadditions.ModRegistry.GROW_BULB_ITEM.get()).modify(event);
+        } else if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED
+                && event.getItemStack().is(com.createelectroadditions.ModRegistry.ELECTRIC_HEATER_ITEM.get())) {
+            event.getToolTip().add(1, Component.translatable("create_electro_additions.heater.tooltip",
+                    Component.literal("1 kV").withStyle(ChatFormatting.AQUA), Component.literal("10 kV").withStyle(ChatFormatting.AQUA))
+                    .withStyle(ChatFormatting.GRAY));
+            new ElectricStatsTooltipModifier(com.createelectroadditions.ModRegistry.ELECTRIC_HEATER_ITEM.get()).modify(event);
+        } else if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED
+                && event.getItemStack().is(com.createelectroadditions.ModRegistry.THERMOSTAT_ITEM.get())) {
+            event.getToolTip().add(1, Component.translatable("create_electro_additions.thermostat.tooltip").withStyle(ChatFormatting.GRAY));
         } else if (NozzleCables.isHose(event.getItemStack())) {
             event.getToolTip().add(1, Component.translatable("create_electro_additions.hose.tooltip")
                     .withStyle(ChatFormatting.GRAY));
         }
+    }
+
+    private static double growOhms() {
+        return com.george_vi.electroenergetics.config.CEEConfigs.server().resistanceValues.bulbResistance.get()
+                / com.createelectroadditions.grow.GrowBulbDevice.POWER;
+    }
+
+    // what the grow bulb does, from the config; its numbers follow in electro energetics' own stats block
+    private static void growTooltip(java.util.List<Component> tip) {
+        double plain = com.george_vi.electroenergetics.config.CEEConfigs.server().resistanceValues.bulbResistance.get();
+        double ohms = plain / com.createelectroadditions.grow.GrowBulbDevice.POWER;
+        double volts = com.createelectroadditions.grow.GrowBulbDevice.FULL_VOLTS;
+        tip.add(1, Component.translatable("create_electro_additions.grow_bulb.tooltip",
+                Component.literal(String.valueOf(com.createelectroadditions.ModConfig.growRadius())).withStyle(ChatFormatting.GOLD),
+                Component.literal(String.format(java.util.Locale.ROOT, "%.3gx", com.createelectroadditions.ModConfig.growMultiplier())).withStyle(ChatFormatting.GOLD))
+                .withStyle(ChatFormatting.GRAY));
     }
 }

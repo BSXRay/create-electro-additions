@@ -72,3 +72,11 @@ type="optional"
 versionRange="[1.0,)"
 ordering="AFTER"
 side="BOTH"
+
+# the electric heater and the thermostat only exist with Cold Sweat
+[[dependencies.create_electro_additions]]
+modId="cold_sweat"
+type="optional"
+versionRange="[2.4,)"
+ordering="AFTER"
+side="BOTH"

@@ -1,0 +1,108 @@
+{
+   "variants" : {
+      "compact=false,facing=down,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block",
+         "x" : 180
+      },
+      "compact=false,facing=down,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_roll",
+         "x" : 180
+      },
+      "compact=false,facing=east,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block",
+         "x" : 270,
+         "y" : 270
+      },
+      "compact=false,facing=east,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_roll",
+         "x" : 270,
+         "y" : 270
+      },
+      "compact=false,facing=north,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block",
+         "x" : 270,
+         "y" : 180
+      },
+      "compact=false,facing=north,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_roll",
+         "x" : 270,
+         "y" : 180
+      },
+      "compact=false,facing=south,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block",
+         "x" : 270
+      },
+      "compact=false,facing=south,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_roll",
+         "x" : 270
+      },
+      "compact=false,facing=up,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block"
+      },
+      "compact=false,facing=up,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_roll"
+      },
+      "compact=false,facing=west,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block",
+         "x" : 270,
+         "y" : 90
+      },
+      "compact=false,facing=west,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_roll",
+         "x" : 270,
+         "y" : 90
+      },
+      "compact=true,facing=down,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact",
+         "x" : 180
+      },
+      "compact=true,facing=down,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact_roll",
+         "x" : 180
+      },
+      "compact=true,facing=east,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact",
+         "x" : 270,
+         "y" : 270
+      },
+      "compact=true,facing=east,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact_roll",
+         "x" : 270,
+         "y" : 270
+      },
+      "compact=true,facing=north,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact",
+         "x" : 270,
+         "y" : 180
+      },
+      "compact=true,facing=north,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact_roll",
+         "x" : 270,
+         "y" : 180
+      },
+      "compact=true,facing=south,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact",
+         "x" : 270
+      },
+      "compact=true,facing=south,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact_roll",
+         "x" : 270
+      },
+      "compact=true,facing=up,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact"
+      },
+      "compact=true,facing=up,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact_roll"
+      },
+      "compact=true,facing=west,roll=false" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact",
+         "x" : 270,
+         "y" : 90
+      },
+      "compact=true,facing=west,roll=true" : {
+         "model" : "create_electro_additions:block/grow_bulb/block_compact_roll",
+         "x" : 270,
+         "y" : 90
+      }
+   }
+}

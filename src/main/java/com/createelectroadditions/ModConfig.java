@@ -16,6 +16,8 @@ public final class ModConfig {
     public static final ModConfigSpec.BooleanValue PERF_LOG;
     public static final ModConfigSpec.BooleanValue PLUGS_SLIP;
     public static final ModConfigSpec.DoubleValue PLUG_HOLD_HEIGHT;
+    public static final ModConfigSpec.IntValue GROW_RADIUS;
+    public static final ModConfigSpec.DoubleValue GROW_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue PLUG_JERK_SPEED;
 
     static {
@@ -55,6 +57,15 @@ public final class ModConfig {
                 .defineInRange("jerkSpeed", 0.6, 0.05, 10.0);
         b.pop();
 
+        b.comment("Grow bulb: a long bulb whose light makes plants grow faster").push("growBulb");
+        GROW_RADIUS = b
+                .comment("How far, in blocks, the light of a fully lit grow bulb reaches plants.")
+                .defineInRange("radius", 4, 1, 16);
+        GROW_MULTIPLIER = b
+                .comment("How many times as often plants in reach get a random tick under a fully lit grow bulb. 1 does nothing.")
+                .defineInRange("multiplier", 4.0, 1.0, 64.0);
+        b.pop();
+
         b.comment("Debugging").push("debug");
         CABLE_DEBUG = b
                 .comment("Debug view of the wire physics: draws the nodes, what they touch and every curve the wire is drawn from.")
@@ -92,6 +103,14 @@ public final class ModConfig {
 
     public static double plugHoldHeight() {
         return SPEC.isLoaded() ? PLUG_HOLD_HEIGHT.get() : PLUG_HOLD_HEIGHT.getDefault();
+    }
+
+    public static int growRadius() {
+        return SPEC.isLoaded() ? GROW_RADIUS.get() : GROW_RADIUS.getDefault();
+    }
+
+    public static double growMultiplier() {
+        return SPEC.isLoaded() ? GROW_MULTIPLIER.get() : GROW_MULTIPLIER.getDefault();
     }
 
     public static double plugJerkSpeed() {

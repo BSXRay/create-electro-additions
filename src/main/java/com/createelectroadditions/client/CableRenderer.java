@@ -170,6 +170,8 @@ public final class CableRenderer {
             }
             // a wire lying still comes out the same every frame: its smoothed curve and the light along it are kept
             Shape shape = SHAPES.computeIfAbsent(cable, c -> new Shape());
+            // a hose is thick enough that every dropped ring shows as a corner, it keeps them all
+            shape.hose = isHose(level, cable);
             com.createelectroadditions.perf.Perf.CLIENT.end("cables: points", tPrep);
             long tShape = com.createelectroadditions.perf.Perf.CLIENT.start();
             shape.bounds = box;
@@ -346,10 +348,11 @@ public final class CableRenderer {
         AABB bounds;
         // the tube's frames at each level of detail, made when first needed and kept while the curve stays the same
         final Frames[] frames = new Frames[LOD_STEPS.length];
+        boolean hose;
 
         Frames frames(int lod) {
             if (frames[lod] == null) {
-                frames[lod] = CableRenderer.frames(path, LOD_STEPS[lod]);
+                frames[lod] = CableRenderer.frames(path, LOD_STEPS[lod], !hose);
             }
             return frames[lod];
         }
@@ -709,7 +712,7 @@ public final class CableRenderer {
         }
     }
 
-    private static Frames frames(List<Vector3d> full, int step) {
+    private static Frames frames(List<Vector3d> full, int step, boolean pruned) {
         int[] source;
         List<Vector3d> path;
         if (step <= 1 || full.size() <= 3) {
@@ -730,8 +733,8 @@ public final class CableRenderer {
         }
         // rings on a stretch that runs straight add nothing to the look but cost vertices: only the ones where the
         // wire turns are kept, and at least one every MAX_RUN so the light and texture still follow along
-        int[] kept = prune(path);
-        if (kept.length < path.size()) {
+        int[] kept = pruned ? prune(path) : null;
+        if (kept != null && kept.length < path.size()) {
             List<Vector3d> thin = new ArrayList<>(kept.length);
             int[] thinSource = new int[kept.length];
             for (int i = 0; i < kept.length; i++) {

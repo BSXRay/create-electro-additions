@@ -88,6 +88,9 @@ dependencies {
     compileOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:power-grid:${powergrid_version}"
     runtimeOnly "maven.modrinth:architectury-api:13.0.12+neoforge"
+    // optional: with Cold Sweat installed the electric heater and the thermostat warm rooms
+    compileOnly "maven.modrinth:cold-sweat:2.4.5"
+    runtimeOnly "maven.modrinth:cold-sweat:2.4.5"
     // JEI in the test client only, to look up recipes
     runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:19.76.1.484"
     // optional: the DATA socket only exists with the computercraft addon, its jar goes into libs/ (see libs/README.md)

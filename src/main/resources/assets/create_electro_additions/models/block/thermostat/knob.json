@@ -1,0 +1,72 @@
+{
+   "elements" : [
+      {
+         "faces" : {
+            "down" : {
+               "texture" : "#0",
+               "uv" : [
+                  12,
+                  6,
+                  14,
+                  6.5
+               ]
+            },
+            "east" : {
+               "texture" : "#0",
+               "uv" : [
+                  12,
+                  6,
+                  14,
+                  8
+               ]
+            },
+            "south" : {
+               "texture" : "#0",
+               "uv" : [
+                  12,
+                  6,
+                  14,
+                  8
+               ]
+            },
+            "up" : {
+               "texture" : "#0",
+               "uv" : [
+                  12,
+                  6,
+                  14,
+                  6.5
+               ]
+            },
+            "west" : {
+               "texture" : "#0",
+               "uv" : [
+                  12,
+                  6,
+                  14,
+                  8
+               ]
+            }
+         },
+         "from" : [
+            7,
+            3.5,
+            1
+         ],
+         "name" : "knob",
+         "to" : [
+            9,
+            5.5,
+            2.2
+         ]
+      }
+   ],
+   "texture_size" : [
+      64,
+      64
+   ],
+   "textures" : {
+      "0" : "create_electro_additions:block/thermostat/thermostat",
+      "particle" : "create_electro_additions:block/thermostat/thermostat"
+   }
+}

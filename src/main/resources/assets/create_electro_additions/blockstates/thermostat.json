@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=south": { "model": "create_electro_additions:block/thermostat/body" },
+    "facing=west": { "model": "create_electro_additions:block/thermostat/body", "y": 90 },
+    "facing=north": { "model": "create_electro_additions:block/thermostat/body", "y": 180 },
+    "facing=east": { "model": "create_electro_additions:block/thermostat/body", "y": 270 }
+  }
+}
