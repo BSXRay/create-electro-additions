@@ -161,11 +161,11 @@ public class HeaterBlockEntity extends SmartBlockEntity implements IHaveGoggleIn
         tooltip.add(Component.literal("    ").append(Component.translatable("create_electro_additions.heater.header")));
         tooltip.add(line("create_electro_additions.heater.row", Component.literal(String.valueOf(lead.row)).withStyle(ChatFormatting.AQUA)));
         tooltip.add(line("create_electro_additions.heater.voltage", Component.literal(String.format(Locale.ROOT, "%.0f V", lead.volts))
-                .withStyle(lead.volts < HeaterDevice.MIN_VOLTS ? ChatFormatting.RED : ChatFormatting.AQUA)));
+                .withStyle(lead.volts < HeaterDevice.minVolts() ? ChatFormatting.RED : ChatFormatting.AQUA)));
         tooltip.add(line("create_electro_additions.heater.power", Component.literal(watts(lead.watts) + " / " + watts(lead.fullWatts)).withStyle(ChatFormatting.GOLD)));
         tooltip.add(line("create_electro_additions.heater.heat", Component.literal(Math.round(lead.heat * 100) + " %").withStyle(ChatFormatting.GOLD)));
-        if (lead.volts < HeaterDevice.MIN_VOLTS) {
-            tooltip.add(line("create_electro_additions.heater.too_low", Component.literal(String.format(Locale.ROOT, "%.0f V", HeaterDevice.MIN_VOLTS)))
+        if (lead.volts < HeaterDevice.minVolts()) {
+            tooltip.add(line("create_electro_additions.heater.too_low", Component.literal(String.format(Locale.ROOT, "%.0f V", HeaterDevice.minVolts())))
                     .withStyle(ChatFormatting.RED));
         }
         tooltip.add(lead.thermostat != null

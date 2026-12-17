@@ -18,6 +18,10 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue PLUG_HOLD_HEIGHT;
     public static final ModConfigSpec.IntValue GROW_RADIUS;
     public static final ModConfigSpec.DoubleValue GROW_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue HEATER_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue HEATER_MIN_VOLTS;
+    public static final ModConfigSpec.DoubleValue HEATER_FULL_VOLTS;
+    public static final ModConfigSpec.DoubleValue HEATER_MAX_KW;
     public static final ModConfigSpec.DoubleValue PLUG_JERK_SPEED;
 
     static {
@@ -66,6 +70,22 @@ public final class ModConfig {
                 .defineInRange("multiplier", 4.0, 1.0, 64.0);
         b.pop();
 
+        b.comment("Electric heater (with Cold Sweat installed)").push("electricHeater");
+        HEATER_MIN_VOLTS = b
+                .comment("The voltage a heater needs before it heats at all.")
+                .defineInRange("minVoltage", 500.0, 1.0, 1000000.0);
+        HEATER_FULL_VOLTS = b
+                .comment("The voltage at which a heater gives its full power. Above it the heater draws no more.")
+                .defineInRange("fullVoltage", 2000.0, 1.0, 1000000.0);
+        HEATER_MAX_KW = b
+                .comment("The most power one heater block draws, in kW, reached at fullVoltage.")
+                .defineInRange("maxPowerKW", 5.0, 0.1, 1000.0);
+        HEATER_MULTIPLIER = b
+                .comment("Heat capacity multiplier: how much heat a heater gives a room for every watt it draws. Above 1 it\n"
+                        + "warms rooms faster and holds them warm on less power, below 1 it takes more.")
+                .defineInRange("heatCapacityMultiplier", 1.0, 0.1, 100.0);
+        b.pop();
+
         b.comment("Debugging").push("debug");
         CABLE_DEBUG = b
                 .comment("Debug view of the wire physics: draws the nodes, what they touch and every curve the wire is drawn from.")
@@ -111,6 +131,24 @@ public final class ModConfig {
 
     public static double growMultiplier() {
         return SPEC.isLoaded() ? GROW_MULTIPLIER.get() : GROW_MULTIPLIER.getDefault();
+    }
+
+    public static double heaterMultiplier() {
+        return SPEC.isLoaded() ? HEATER_MULTIPLIER.get() : HEATER_MULTIPLIER.getDefault();
+    }
+
+    public static double heaterMinVolts() {
+        return SPEC.isLoaded() ? HEATER_MIN_VOLTS.get() : HEATER_MIN_VOLTS.getDefault();
+    }
+
+    // never at or below the minimum
+    public static double heaterFullVolts() {
+        double full = SPEC.isLoaded() ? HEATER_FULL_VOLTS.get() : HEATER_FULL_VOLTS.getDefault();
+        return Math.max(full, heaterMinVolts() * 1.01);
+    }
+
+    public static double heaterMaxWatts() {
+        return 1000.0 * (SPEC.isLoaded() ? HEATER_MAX_KW.get() : HEATER_MAX_KW.getDefault());
     }
 
     public static double plugJerkSpeed() {

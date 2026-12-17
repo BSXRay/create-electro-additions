@@ -18,7 +18,7 @@ An addon for [Create: Electro Energetics](https://github.com/george8188625/Creat
 - **Dyeable** plugs, cables and sockets.
 - **Power Distributor**: shows the current on its input, per phase (L1, L2, L3) when three phase power runs through it.
 - **Grow Bulb**: a taller bulb that makes plants nearby grow faster. Radius and speed are set in the config.
-- **Electric Heater and Thermostat** (with Cold Sweat installed): a room heater that glows as it heats, up to 3 side by side join into one. It needs at least 1 kV and gives its full 50 kW at 10 kV. The thermostat finds the room it hangs in, links every heater facing into it and holds the room at the temperature you set. Bigger rooms need more power.
+- **Electric Heater and Thermostat** (with Cold Sweat installed): a room heater that glows as it heats, up to 3 side by side join into one. By default it needs at least 500 V and draws its full 5 kW at 2 kV. Voltages, power and a heat capacity multiplier are set in the config. The thermostat finds the room it hangs in, links every heater facing into it and holds the room at the temperature you set. Bigger rooms need more power.
 
 ## Requirements
 

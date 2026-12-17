@@ -23,7 +23,7 @@ import java.util.Locale;
 //
 // the room is a simple heat store. its air and walls take ROOM_HEAT joules per kelvin for every block of air, and lose
 // LEAK watts per kelvin through every face of wall, floor and ceiling that bounds it, to the outside temperature Cold
-// Sweat gives where the thermostat hangs. the heaters' power goes in. a big room or a long wall so takes more power to
+// Sweat gives where the thermostat hangs. the heaters' power goes in, times the config's heat multiplier. a big room or a long wall so takes more power to
 // hold warm, and more time to warm up.
 //
 // to hold the target it asks the heaters for exactly what the walls lose at the target, plus what brings the air there
@@ -34,8 +34,8 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
     public static final float MAX_C = 55f;
     private static final float DEFAULT_C = 21f;
     // watts each face of the room loses per kelvin, joules a block of air stores per kelvin
-    public static final double LEAK = 20.0;
-    public static final double ROOM_HEAT = 1200.0;
+    public static final double LEAK = 2.5;
+    public static final double ROOM_HEAT = 150.0;
     // how fast the room is brought to the target, in seconds
     private static final double CATCH_UP = 12.0;
     // what the heaters really give can fall short of what was asked (a sagging supply, the rods easing in): the shortfall
@@ -70,6 +70,8 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
     private float share;
     // the extra watts learned to make up for what the heaters fall short of
     private float trim;
+    // heat per watt drawn, from the config: synced so the screen shows the power that holding takes
+    private float multiplier = 1f;
 
     final LerpedFloat actualGauge = LerpedFloat.angular();
 
@@ -131,7 +133,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
 
     // the power that holds the room at the target against the outside, once it is there
     public float holdWatts() {
-        return (float) Math.max(0.0, LEAK * faces * (targetC - outsideC));
+        return (float) Math.max(0.0, LEAK * faces * (targetC - outsideC) / multiplier);
     }
 
     // from the screen
@@ -171,6 +173,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
             roomC = outside;
         }
         double seconds = STEP_TICKS / 20.0;
+        multiplier = (float) com.createelectroadditions.ModConfig.heaterMultiplier();
         // what the heaters gave over the last step and could give
         double given = 0.0, full = 0.0;
         for (BlockPos at : room.heaters()) {
@@ -187,7 +190,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
             // the room over the last step: what came in from the heaters, what left through the walls
             double cooling = !on || roomC > targetC + 0.5f ? leak * COOL_BOOST : leak;
             double rate = cooling / store;
-            double balance = outside + given / cooling;
+            double balance = outside + given * multiplier / cooling;
             newRoom = balance + (roomC - balance) * Math.exp(-rate * seconds);
             if (on) {
                 double error = targetC - newRoom;
@@ -195,7 +198,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
                 // learn only while the heaters have room left to give more or less, and only near the target
                 boolean free = share > 0.01f && share < 0.99f || error < 0 && trim > 0 || error > 0 && trim < 0;
                 if (free && Math.abs(error) < 3.0) {
-                    trim = (float) Math.max(-full, Math.min(full, trim + leak * error * seconds / TRIM));
+                    trim = (float) Math.max(-full * multiplier, Math.min(full * multiplier, trim + leak * error * seconds / TRIM));
                 }
                 wanted = Math.max(0.0, base + trim);
             } else {
@@ -206,7 +209,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
             newRoom = outside;
             given = 0.0;
         }
-        float newShare = full > 1.0 ? (float) Math.min(1.0, wanted / full) : 0.0f;
+        float newShare = full > 1.0 ? (float) Math.min(1.0, wanted / (full * multiplier)) : 0.0f;
         for (BlockPos at : room.heaters()) {
             if (server.getBlockEntity(at) instanceof HeaterBlockEntity row) {
                 row.regulate(newShare, worldPosition, now);
@@ -223,7 +226,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         boolean changed = Float.isNaN(outsideC) || Math.abs(newRoom - roomC) > 0.02f || Math.abs(outside - outsideC) > 0.1f
                 || cells != room.size() || faces != room.faces() || closed != room.closed() || heaters != room.heaters().size()
                 || Math.abs(newShare - share) > 0.005f || Math.abs(given - watts) > Math.max(50.0, watts * 0.02)
-                || Math.abs(full - fullWatts) > Math.max(50.0, fullWatts * 0.02) || Math.abs(wanted - demand) > Math.max(50.0, demand * 0.02);
+                || Math.abs(full - fullWatts) > Math.max(50.0, fullWatts * 0.02) || Math.abs(wanted / multiplier - demand) > Math.max(50.0, demand * 0.02);
         roomC = (float) newRoom;
         outsideC = outside;
         cells = room.size();
@@ -232,7 +235,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         heaters = room.heaters().size();
         watts = (float) given;
         fullWatts = (float) full;
-        demand = (float) wanted;
+        demand = (float) (wanted / multiplier);
         share = newShare;
         setChanged();
         if (changed) {
@@ -260,6 +263,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         tag.putFloat("Demand", demand);
         tag.putFloat("Share", share);
         tag.putFloat("Trim", trim);
+        tag.putFloat("Multiplier", multiplier);
     }
 
     @Override
@@ -278,6 +282,7 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
         demand = tag.getFloat("Demand");
         share = tag.getFloat("Share");
         trim = tag.getFloat("Trim");
+        multiplier = tag.contains("Multiplier") ? Math.max(0.1f, tag.getFloat("Multiplier")) : 1f;
         if (clientPacket && !Float.isNaN(roomC)) {
             actualGauge.chase(ThermostatRenderer.degrees(roomC), 0.15, LerpedFloat.Chaser.EXP);
         }

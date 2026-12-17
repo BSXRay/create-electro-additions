@@ -32,10 +32,9 @@ public final class CableTooltip {
         if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED) {
             try {
                 ElectricStatsTooltipModifier.ALL_ENTRIES.register(com.createelectroadditions.ModRegistry.ELECTRIC_HEATER_ITEM.get(), new ElectricStatsTooltipModifier.ElectricStatSet()
-                        .addResistance(() -> com.createelectroadditions.heat.HeaterDevice.OHMS)
-                        .addMaxVoltage(() -> com.createelectroadditions.heat.HeaterDevice.FULL_VOLTS)
-                        .addMaxPower(() -> com.createelectroadditions.heat.HeaterDevice.FULL_VOLTS * com.createelectroadditions.heat.HeaterDevice.FULL_VOLTS
-                                / com.createelectroadditions.heat.HeaterDevice.OHMS));
+                        .addResistance(com.createelectroadditions.heat.HeaterDevice::ohms)
+                        .addMaxVoltage(com.createelectroadditions.heat.HeaterDevice::fullVolts)
+                        .addMaxPower(com.createelectroadditions.heat.HeaterDevice::fullWatts));
             } catch (IllegalArgumentException | IllegalStateException e) {
                 CreateElectroAdditions.LOGGER.warn("Electric heater stats not shown", e);
             }
@@ -70,7 +69,7 @@ public final class CableTooltip {
         } else if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED
                 && event.getItemStack().is(com.createelectroadditions.ModRegistry.ELECTRIC_HEATER_ITEM.get())) {
             event.getToolTip().add(1, Component.translatable("create_electro_additions.heater.tooltip",
-                    Component.literal("1 kV").withStyle(ChatFormatting.AQUA), Component.literal("10 kV").withStyle(ChatFormatting.AQUA))
+                    Component.literal(volts(com.createelectroadditions.heat.HeaterDevice.minVolts())).withStyle(ChatFormatting.AQUA), Component.literal(volts(com.createelectroadditions.heat.HeaterDevice.fullVolts())).withStyle(ChatFormatting.AQUA))
                     .withStyle(ChatFormatting.GRAY));
             new ElectricStatsTooltipModifier(com.createelectroadditions.ModRegistry.ELECTRIC_HEATER_ITEM.get()).modify(event);
         } else if (com.createelectroadditions.compat.coldsweat.ColdSweat.LOADED
@@ -80,6 +79,10 @@ public final class CableTooltip {
             event.getToolTip().add(1, Component.translatable("create_electro_additions.hose.tooltip")
                     .withStyle(ChatFormatting.GRAY));
         }
+    }
+
+    private static String volts(double v) {
+        return v >= 1000.0 ? String.format(java.util.Locale.ROOT, v % 1000.0 == 0 ? "%.0f kV" : "%.1f kV", v / 1000.0) : String.format(java.util.Locale.ROOT, "%.0f V", v);
     }
 
     private static double growOhms() {

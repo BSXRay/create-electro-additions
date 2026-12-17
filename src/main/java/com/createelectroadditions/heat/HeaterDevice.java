@@ -12,17 +12,29 @@ import net.minecraft.world.level.block.state.BlockState;
 
 // the heating rods of a row of heaters in the circuit, run by its first heater: one resistance across the two
 // terminals for the whole row. every watt it draws becomes heat. a thermostat turns it down by raising the
-// resistance, and above FULL_VOLTS it raises it too, so a heater never gives more than its full power
+// resistance, and above full voltage it raises it too, so a heater never gives more than its full power
 public class HeaterDevice extends SimpleElectricalDevice {
 
-    // one heater's full power, reached at FULL_VOLTS
-    public static final double FULL_WATTS = 50000.0;
-    public static final double FULL_VOLTS = 10000.0;
-    // one heater's rods: FULL_WATTS at FULL_VOLTS
-    public static final double OHMS = FULL_VOLTS * FULL_VOLTS / FULL_WATTS;
-    // below this the rods don't heat at all. once on they hold on down to OFF_VOLTS, so a sagging supply won't flicker
-    public static final double MIN_VOLTS = 1000.0;
-    private static final double OFF_VOLTS = 900.0;
+    // one heater's full power, the voltage it is reached at and the least it heats at, all from the config. once on the
+    // rods hold on down to OFF_SHARE of the least, so a sagging supply won't flicker
+    private static final double OFF_SHARE = 0.9;
+
+    public static double fullWatts() {
+        return com.createelectroadditions.ModConfig.heaterMaxWatts();
+    }
+
+    public static double fullVolts() {
+        return com.createelectroadditions.ModConfig.heaterFullVolts();
+    }
+
+    public static double minVolts() {
+        return com.createelectroadditions.ModConfig.heaterMinVolts();
+    }
+
+    // one heater's rods: full power at the full voltage
+    public static double ohms() {
+        return fullVolts() * fullVolts() / fullWatts();
+    }
     // a share below this is off
     private static final double IDLE = 0.005;
 
@@ -41,7 +53,7 @@ public class HeaterDevice extends SimpleElectricalDevice {
 
     // what a row of n heaters gives at full share at this voltage
     public static double fullWatts(double volts, int row) {
-        return row * Math.min(FULL_WATTS, volts * volts / OHMS);
+        return row * Math.min(fullWatts(), volts * volts / ohms());
     }
 
     @Override
@@ -57,12 +69,12 @@ public class HeaterDevice extends SimpleElectricalDevice {
         row = ElectricHeaterBlock.rowLength(level, pos, state);
         long now = level.getGameTime();
         boolean was = on;
-        on = on ? volts >= OFF_VOLTS : volts >= MIN_VOLTS && now >= offUntil;
+        on = on ? volts >= minVolts() * OFF_SHARE : volts >= minVolts() && now >= offUntil;
         if (was && !on) {
             offUntil = now + RETRY_TICKS;
         }
         double watts = on ? fullWatts(volts, row) * duty : 0.0;
-        if (watts > FULL_WATTS * row * IDLE) {
+        if (watts > fullWatts() * row * IDLE) {
             ohms = volts * volts / watts;
             bridges.builder(pos).resistor(0, 1, ohms);
         }
@@ -87,7 +99,7 @@ public class HeaterDevice extends SimpleElectricalDevice {
         double full = on ? fullWatts(volts, row) : 0.0;
         heater.readings((float) volts, (float) watts, (float) full, row, ohms > 0.0 ? duty : 0.0f);
         // every heater of the row glows alike, by the share of its full power it gives
-        float heat = (float) Math.min(1.0, watts / (FULL_WATTS * row));
+        float heat = (float) Math.min(1.0, watts / (fullWatts() * row));
         Direction along = ElectricHeaterBlock.along(state);
         BlockPos at = pos;
         for (int i = 0; i < row; i++) {
