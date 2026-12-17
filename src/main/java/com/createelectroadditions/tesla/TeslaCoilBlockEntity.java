@@ -189,7 +189,8 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         RandomSource random = level.random;
         arcs.removeIf(arc -> ++arc.age > arc.life);
         for (TeslaArc arc : arcs) {
-            if (random.nextFloat() < 0.45f) {
+            // a strong coil's channels hold their shape longer, they only flicker
+            if (random.nextFloat() < 0.45f / Math.max(1.0f, power)) {
                 arc.reshape(random);
             }
         }
@@ -203,9 +204,10 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
             scanIn = 40;
             scanTargets();
         }
-        int wanted = Math.round(2 + 4 * Math.min(power, maxStrength()));
+        // more sparks up to full voltage; past it fewer but ever bigger ones, one fat channel rather than many thin
+        int wanted = power <= 1.0f ? Math.round(2 + 4 * power) : Math.max(2, Math.round(6 - 2 * (Math.min(power, maxStrength()) - 1)));
         for (int i = arcs.size(); i < wanted; i++) {
-            if (random.nextFloat() < 0.35f + 0.05f * power) {
+            if (random.nextFloat() < 0.35f) {
                 spark(random);
             }
         }
@@ -312,7 +314,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
                 flash(bulb);
             }
             if (random.nextFloat() < 0.6f) {
-                TeslaSounds.zap(end.x, end.y, end.z, power, false);
+                TeslaSounds.zap(end.x, end.y, end.z, power, power >= 1.8f);
             }
             return;
         }
@@ -339,7 +341,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         }
         addArc(start, end, strike, random);
         if (random.nextFloat() < (strike ? 0.5f : 0.25f)) {
-            TeslaSounds.zap(end.x, end.y, end.z, power, false);
+            TeslaSounds.zap(end.x, end.y, end.z, power, power >= 1.8f);
         }
     }
 
@@ -447,8 +449,10 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
     private TeslaArc addArc(Vec3 start, Vec3 end, boolean strike, RandomSource random) {
         Vec3 origin = Vec3.atLowerCornerOf(worldPosition);
-        float width = (0.035f + 0.03f * Math.min(power, maxStrength())) * (strike ? 1.4f : 1.0f);
-        int life = 2 + random.nextInt(strike ? 6 : 5);
+        float strength = Math.min(power, maxStrength());
+        // thin and quick at low voltage, thick and lasting near the most it takes
+        float width = (0.035f + 0.025f * strength + 0.035f * Math.max(0.0f, strength - 1.0f)) * (strike ? 1.4f : 1.0f);
+        int life = 2 + random.nextInt(strike ? 6 : 5) + (int) (2.5f * Math.max(0.0f, strength - 1.0f));
         TeslaArc arc = new TeslaArc(start.subtract(origin), end.subtract(origin), strike, life, width, random);
         arcs.add(arc);
         return arc;

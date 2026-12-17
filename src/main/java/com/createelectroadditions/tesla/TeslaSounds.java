@@ -40,8 +40,9 @@ public final class TeslaSounds {
         }
         long seed = mc.level == null ? System.nanoTime() : mc.level.random.nextLong();
         short[] pcm = big ? strike(seed) : spark(seed, Math.min(power, 3.0f));
-        float volume = big ? 1.6f + 0.4f * Math.min(power, 3.0f) : 0.7f + 0.4f * Math.min(power, 3.0f);
-        float pitch = 0.9f + new Random(seed).nextFloat() * 0.25f;
+        // above full volume a sound carries further, it does not get louder: the samples are already as loud as they go
+        float volume = big ? 2.5f + 0.5f * Math.min(power, 3.0f) : 1.2f + 0.5f * Math.min(power, 3.0f);
+        float pitch = 0.8f + new Random(seed).nextFloat() * 0.2f;
         mc.getSoundManager().play(new Clip(big ? ModRegistry.TESLA_STRIKE_SOUND.get() : ModRegistry.TESLA_ZAP_SOUND.get(),
                 x, y, z, volume, pitch, pcm));
     }
@@ -61,32 +62,43 @@ public final class TeslaSounds {
         return hum;
     }
 
-    // a small spark: a short burst of the spark gap's rasp, a few sharp ticks in it, louder for a stronger coil
+    // a small spark: a hard tick and a short, raw burst of the spark gap's rasp, louder for a stronger coil
     private static short[] spark(long seed, float power) {
         Random r = new Random(seed);
-        double seconds = 0.12 + r.nextDouble() * 0.15 + 0.05 * power;
+        double seconds = 0.15 + r.nextDouble() * 0.15 + 0.06 * power;
         float[] out = new float[(int) (seconds * RATE)];
-        crack(out, r, 0, 0.9, 0.0015);
-        burst(out, r, 0.0, seconds, 0.55 + 0.1 * power, seconds * 0.5);
-        int ticks = 2 + r.nextInt(3);
+        crack(out, r, 0, 2.0, 0.002);
+        burst(out, r, 0.0, seconds, 1.0 + 0.2 * power, seconds * 0.6);
+        buzz(out, 0.0, seconds, 0.35, seconds * 0.5);
+        int ticks = 3 + r.nextInt(4);
         for (int i = 0; i < ticks; i++) {
-            crack(out, r, (int) (r.nextDouble() * out.length * 0.7), 0.5 + r.nextDouble() * 0.5, 0.001 + r.nextDouble() * 0.002);
+            crack(out, r, (int) (r.nextDouble() * out.length * 0.8), 0.8 + r.nextDouble() * 0.8, 0.001 + r.nextDouble() * 0.003);
         }
-        return pcm(out, 1.6);
+        return pcm(out, 4.5);
     }
 
-    // a strike: one hard snap, then the channel stays and burns a moment with a fierce rasp before it dies
+    // a strike: a violent snap, then the channel burns on with a fierce, distorted rasp before it tears off
     private static short[] strike(long seed) {
         Random r = new Random(seed);
-        double seconds = 0.45 + r.nextDouble() * 0.25;
+        double seconds = 0.6 + r.nextDouble() * 0.35;
         float[] out = new float[(int) (seconds * RATE)];
-        crack(out, r, 0, 2.5, 0.0025);
-        crack(out, r, (int) (0.003 * RATE), 1.5, 0.006);
-        burst(out, r, 0.004, seconds, 1.1, seconds * 0.45);
-        for (int i = 0; i < 6; i++) {
-            crack(out, r, (int) ((0.02 + r.nextDouble() * 0.6 * seconds) * RATE), 0.7 + r.nextDouble() * 0.6, 0.0015 + r.nextDouble() * 0.003);
+        crack(out, r, 0, 4.0, 0.003);
+        crack(out, r, (int) (0.004 * RATE), 2.5, 0.008);
+        burst(out, r, 0.005, seconds, 1.8, seconds * 0.55);
+        buzz(out, 0.0, seconds, 0.7, seconds * 0.5);
+        for (int i = 0; i < 10; i++) {
+            crack(out, r, (int) ((0.02 + r.nextDouble() * 0.75 * seconds) * RATE), 1.2 + r.nextDouble() * 1.2, 0.0015 + r.nextDouble() * 0.004);
         }
-        return pcm(out, 2.2);
+        return pcm(out, 6.0);
+    }
+
+    // the mains hum under the rasp: a hard edged 120 hertz square that drives the clip into a snarl
+    private static void buzz(float[] out, double from, double to, double amplitude, double fade) {
+        for (int i = (int) (from * RATE); i < Math.min(out.length, (int) (to * RATE)); i++) {
+            double t = (double) i / RATE;
+            double square = Math.signum(Math.sin(2.0 * Math.PI * 120.0 * t)) + 0.5 * Math.signum(Math.sin(2.0 * Math.PI * 360.0 * t));
+            out[i] += (float) (square * amplitude * Math.exp(-(t - from) / fade));
+        }
     }
 
     // one crack: white noise that dies away fast
@@ -210,7 +222,7 @@ public final class TeslaSounds {
         }
 
         private float volumeNow() {
-            return 0.35f + 0.55f * Math.min(coil.power(), 1.5f);
+            return 0.7f + 0.6f * Math.min(coil.power(), 3.0f);
         }
 
         @Override
@@ -245,13 +257,14 @@ public final class TeslaSounds {
                     for (int i = 0; i < n; i++) {
                         double t = (double) sample++ / RATE;
                         // now and then a louder crackle over the buzz
-                        if (r.nextDouble() < 0.0002) {
-                            crackle = 0.6 + r.nextDouble() * 0.6;
+                        if (r.nextDouble() < 0.0004) {
+                            crackle = 1.0 + r.nextDouble() * 1.0;
                         }
                         crackle *= 0.9985;
-                        double v = rasp(t, r) * 0.45 + (r.nextDouble() * 2.0 - 1.0) * crackle * 0.7;
-                        smooth += (v - smooth) * 0.55;
-                        out.putShort((short) (Math.max(-1.0, Math.min(1.0, smooth)) * Short.MAX_VALUE * 0.8));
+                        double v = rasp(t, r) * 0.8 + (r.nextDouble() * 2.0 - 1.0) * crackle;
+                        smooth += (v - smooth) * 0.7;
+                        // driven hard into the clip, so it snarls
+                        out.putShort((short) (Math.tanh(smooth * 2.5) * Short.MAX_VALUE * 0.95));
                     }
                     out.flip();
                     return out;
