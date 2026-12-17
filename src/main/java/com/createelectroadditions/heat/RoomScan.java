@@ -4,12 +4,6 @@ import com.createelectroadditions.ModConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.IronBarsBlock;
-import net.minecraft.world.level.block.TrapDoorBlock;
-import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
@@ -24,9 +18,10 @@ import java.util.Set;
 // the room around a thermostat: every block of air reachable from it without passing a wall, how many faces of wall,
 // floor and ceiling bound it (where its heat leaks out), and the heater rows that face into it.
 //
-// walls are full blocks, and also what closes a gap without filling it: doors, trapdoors, gates, glass panes and bars,
-// fences and walls. stairs and slabs stay open, so a staircase joins floors into one room. a room is open where nothing stands anywhere above one of its blocks (glass counts
-// as a roof), and it is too big past the config's size
+// every block with a hitbox is a wall, whatever its shape or material: glass, panes, fences, doors, shafts, pipes,
+// stairs, slabs. only cells you could walk through are room: air, torches, signs, flowers, open gates. a room is open
+// to the sky only where nothing with a hitbox stands anywhere above one of its cells, and it is too big past the
+// config's size
 public final class RoomScan {
 
     public enum Leak {
@@ -97,20 +92,24 @@ public final class RoomScan {
         return new Room(closed ? seen : Set.of(), faces, leak, leakAt, new ArrayList<>(heaters));
     }
 
-    // nothing that stops rain stands above: glass and leaves are a roof, open air is not
+    // nothing with a hitbox anywhere above. the heightmap answers most cells at once, the rest are looked up block
+    // by block, so a roof of panes, slabs or anything thin still counts
     private static boolean openToSky(Level level, BlockPos pos) {
-        return pos.getY() >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
+        int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
+        if (pos.getY() < top) {
+            return false;
+        }
+        BlockPos.MutableBlockPos up = pos.mutable();
+        for (int y = pos.getY() + 1; y < level.getMaxBuildHeight(); y++) {
+            up.setY(y);
+            if (!level.getBlockState(up).getCollisionShape(level, up).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isAir(Level level, BlockPos pos, BlockState state) {
-        var block = state.getBlock();
-        if (block instanceof DoorBlock || block instanceof TrapDoorBlock || block instanceof FenceGateBlock
-                || block instanceof IronBarsBlock || block instanceof FenceBlock || block instanceof WallBlock) {
-            return false;
-        }
-        if (!state.getFluidState().isEmpty()) {
-            return false;
-        }
-        return !state.isCollisionShapeFullBlock(level, pos);
+        return state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty();
     }
 }

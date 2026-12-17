@@ -130,7 +130,8 @@ public class ThermostatBlockEntity extends SmartBlockEntity implements IHaveGogg
             case SKY -> leakAt == null ? Component.translatable("create_electro_additions.thermostat.leak.sky_here")
                     : Component.translatable("create_electro_additions.thermostat.leak.sky", leakAt.getX(), leakAt.getY(), leakAt.getZ());
             case TOO_BIG -> Component.translatable("create_electro_additions.thermostat.leak.too_big", com.createelectroadditions.ModConfig.maxRoomBlocks());
-            default -> Component.translatable("create_electro_additions.thermostat.leak.unloaded");
+            default -> leakAt == null ? Component.translatable("create_electro_additions.thermostat.leak.unloaded_here")
+                    : Component.translatable("create_electro_additions.thermostat.leak.unloaded", leakAt.getX(), leakAt.getY(), leakAt.getZ());
         };
     }
 
