@@ -204,10 +204,11 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
             scanIn = 40;
             scanTargets();
         }
-        // more sparks up to full voltage; past it fewer but ever bigger ones, one fat channel rather than many thin
-        int wanted = power <= 1.0f ? Math.round(2 + 4 * power) : Math.max(2, Math.round(6 - 2 * (Math.min(power, maxStrength()) - 1)));
+        // only a few at once, each one bundled channel with its branches: up to three at full voltage, past it fewer
+        // but ever bigger ones, down to one or two fat channels
+        int wanted = power <= 1.0f ? Math.round(1 + 2 * power) : (power < 2.0f ? 2 : 1 + (random.nextFloat() < 0.4f ? 1 : 0));
         for (int i = arcs.size(); i < wanted; i++) {
-            if (random.nextFloat() < 0.35f) {
+            if (random.nextFloat() < 0.3f) {
                 spark(random);
             }
         }

@@ -42,28 +42,49 @@ public class TeslaArc {
         flicker = 0.65f + random.nextFloat() * 0.35f;
     }
 
+    // the main channel as a bundle of a few strands that leave and meet at the same ends and run close beside
+    // each other between, then a few branches forking off it, and seldom a twig off a branch
     private static void grow(List<Strand> out, Vec3 a, Vec3 b, float width, int depth, RandomSource random) {
         double length = a.distanceTo(b);
         if (length < 0.05) {
             return;
         }
-        List<Vec3> points = jag(a, b, length, random);
-        out.add(new Strand(points, width));
+        List<Vec3> main = jag(a, b, length, random);
+        out.add(new Strand(main, width));
+        if (depth == 0) {
+            int bundle = 2 + random.nextInt(2);
+            for (int k = 0; k < bundle; k++) {
+                out.add(new Strand(beside(main, length * 0.035, random), width * 0.45f));
+            }
+        }
         if (depth >= 2) {
             return;
         }
         Vec3 along = b.subtract(a).normalize();
-        double chance = depth == 0 ? 0.22 : 0.12;
-        for (int i = 1; i < points.size() - 1; i++) {
-            if (random.nextDouble() >= chance) {
-                continue;
-            }
-            double left = length * (1.0 - (double) i / (points.size() - 1));
-            double reach = Math.max(0.3, left * (0.3 + random.nextDouble() * 0.45));
-            Vec3 way = along.add(randomUnit(random).scale(0.6 + random.nextDouble() * 0.6)).normalize();
-            Vec3 start = points.get(i);
-            grow(out, start, start.add(way.scale(reach)), width * 0.55f, depth + 1, random);
+        int branches = depth == 0 ? 2 + random.nextInt(3) : (random.nextFloat() < 0.35f ? 1 : 0);
+        for (int n = 0; n < branches; n++) {
+            // off the middle stretch of the channel, not its very ends
+            int i = 1 + (int) ((0.15 + random.nextDouble() * 0.65) * (main.size() - 2));
+            double left = length * (1.0 - (double) i / (main.size() - 1));
+            double reach = Math.max(0.3, left * (0.25 + random.nextDouble() * 0.35));
+            Vec3 way = along.add(randomUnit(random).scale(0.7 + random.nextDouble() * 0.5)).normalize();
+            Vec3 start = main.get(i);
+            grow(out, start, start.add(way.scale(reach)), width * 0.5f, depth + 1, random);
         }
+    }
+
+    // a strand running close beside the given one: every point moved a little aside, less towards the ends, so
+    // the strands meet where the channel starts and ends
+    private static List<Vec3> beside(List<Vec3> main, double spread, RandomSource random) {
+        List<Vec3> out = new ArrayList<>(main.size());
+        Vec3 drift = Vec3.ZERO;
+        for (int i = 0; i < main.size(); i++) {
+            double t = (double) i / (main.size() - 1);
+            double taper = Math.sin(Math.PI * t);
+            drift = drift.scale(0.7).add(randomUnit(random).scale(spread * 0.6));
+            out.add(main.get(i).add(drift.scale(taper)));
+        }
+        return out;
     }
 
     // a line from a to b broken by midpoint displacement: every halving moves the middle aside by less

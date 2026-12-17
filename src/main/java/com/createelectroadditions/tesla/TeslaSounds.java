@@ -62,43 +62,29 @@ public final class TeslaSounds {
         return hum;
     }
 
-    // a small spark: a hard tick and a short, raw burst of the spark gap's rasp, louder for a stronger coil
+    // a small spark: a sharp crack and a short crackling hiss, no tone in it, louder for a stronger coil
     private static short[] spark(long seed, float power) {
         Random r = new Random(seed);
-        double seconds = 0.15 + r.nextDouble() * 0.15 + 0.06 * power;
+        double seconds = 0.18 + r.nextDouble() * 0.12 + 0.06 * power;
         float[] out = new float[(int) (seconds * RATE)];
-        crack(out, r, 0, 2.0, 0.002);
-        burst(out, r, 0.0, seconds, 1.0 + 0.2 * power, seconds * 0.6);
-        buzz(out, 0.0, seconds, 0.35, seconds * 0.5);
-        int ticks = 3 + r.nextInt(4);
-        for (int i = 0; i < ticks; i++) {
-            crack(out, r, (int) (r.nextDouble() * out.length * 0.8), 0.8 + r.nextDouble() * 0.8, 0.001 + r.nextDouble() * 0.003);
-        }
-        return pcm(out, 4.5);
+        crack(out, r, 0, 1.6, 0.0025);
+        body(out, r, 0.0, seconds, 0.6, 0.04);
+        crackle(out, r, 0.003, seconds, 900.0, 0.8, seconds * 0.35);
+        hiss(out, r, 0.0, seconds, 0.15, seconds * 0.4);
+        return pcm(out, 2.5);
     }
 
-    // a strike: a violent snap, then the channel burns on with a fierce, distorted rasp before it tears off
+    // a strike: a violent crack, a torn roar right after it and a crackling tail that dies away
     private static short[] strike(long seed) {
         Random r = new Random(seed);
-        double seconds = 0.6 + r.nextDouble() * 0.35;
+        double seconds = 0.7 + r.nextDouble() * 0.3;
         float[] out = new float[(int) (seconds * RATE)];
-        crack(out, r, 0, 4.0, 0.003);
-        crack(out, r, (int) (0.004 * RATE), 2.5, 0.008);
-        burst(out, r, 0.005, seconds, 1.8, seconds * 0.55);
-        buzz(out, 0.0, seconds, 0.7, seconds * 0.5);
-        for (int i = 0; i < 10; i++) {
-            crack(out, r, (int) ((0.02 + r.nextDouble() * 0.75 * seconds) * RATE), 1.2 + r.nextDouble() * 1.2, 0.0015 + r.nextDouble() * 0.004);
-        }
-        return pcm(out, 6.0);
-    }
-
-    // the mains hum under the rasp: a hard edged 120 hertz square that drives the clip into a snarl
-    private static void buzz(float[] out, double from, double to, double amplitude, double fade) {
-        for (int i = (int) (from * RATE); i < Math.min(out.length, (int) (to * RATE)); i++) {
-            double t = (double) i / RATE;
-            double square = Math.signum(Math.sin(2.0 * Math.PI * 120.0 * t)) + 0.5 * Math.signum(Math.sin(2.0 * Math.PI * 360.0 * t));
-            out[i] += (float) (square * amplitude * Math.exp(-(t - from) / fade));
-        }
+        crack(out, r, 0, 3.0, 0.004);
+        crack(out, r, (int) (0.006 * RATE), 1.8, 0.01);
+        body(out, r, 0.0, seconds, 1.4, 0.09);
+        crackle(out, r, 0.01, seconds, 1400.0, 1.3, seconds * 0.3);
+        hiss(out, r, 0.0, seconds, 0.25, seconds * 0.45);
+        return pcm(out, 3.0);
     }
 
     // one crack: white noise that dies away fast
@@ -110,21 +96,43 @@ public final class TeslaSounds {
         }
     }
 
-    // the spark gap firing about 240 times a second, every firing a click of its own with a little jitter, dying
-    // away over the given time
-    private static void burst(float[] out, Random r, double from, double to, double amplitude, double fade) {
-        double t = from;
-        while (t < to) {
-            double envelope = Math.exp(-(t - from) / fade);
-            crack(out, r, (int) (t * RATE), amplitude * envelope * (0.6 + 0.4 * r.nextDouble()), 0.0004 + r.nextDouble() * 0.0004);
-            t += (1.0 / 240.0) * (0.85 + 0.3 * r.nextDouble());
+    // the roar of the channel: noise with its highest hiss taken off, quick to rise and quick to fade
+    private static void body(float[] out, Random r, double from, double to, double amplitude, double fade) {
+        double low = 0.0;
+        for (int i = (int) (from * RATE); i < Math.min(out.length, (int) (to * RATE)); i++) {
+            double t = (double) i / RATE - from;
+            low += ((r.nextDouble() * 2.0 - 1.0) - low) * 0.35;
+            out[i] += (float) (low * amplitude * Math.min(1.0, t / 0.001) * Math.exp(-t / fade));
         }
     }
 
-    // the spark gap firing twice per mains cycle: a short noisy burst every 1/240 s
+    // crackling: clicks at random moments, never in step, so no pitch comes out of them. they come thickest at
+    // first and thin out as the spark dies
+    private static void crackle(float[] out, Random r, double from, double to, double rate, double amplitude, double fade) {
+        double t = from;
+        while (t < to) {
+            double envelope = Math.exp(-(t - from) / fade);
+            crack(out, r, (int) (t * RATE), amplitude * envelope * (0.3 + 0.7 * r.nextDouble()), 0.0003 + r.nextDouble() * 0.0012);
+            // the wait to the next click is random, thinning out with the envelope
+            t += -Math.log(1.0 - r.nextDouble()) / (rate * (0.15 + envelope));
+        }
+    }
+
+    // a thin high sizzle under it all
+    private static void hiss(float[] out, Random r, double from, double to, double amplitude, double fade) {
+        double prev = 0.0;
+        for (int i = (int) (from * RATE); i < Math.min(out.length, (int) (to * RATE)); i++) {
+            double t = (double) i / RATE - from;
+            double noise = r.nextDouble() * 2.0 - 1.0;
+            out[i] += (float) ((noise - prev) * amplitude * Math.exp(-t / fade));
+            prev = noise;
+        }
+    }
+
+    // the spark gap firing about 240 times a second, not quite evenly: a short noisy burst each time
     private static double rasp(double t, Random r) {
         double since = t % (1.0 / 240.0);
-        return (r.nextDouble() * 2.0 - 1.0) * Math.exp(-since / 0.0007) + 0.25 * Math.sin(2.0 * Math.PI * 120.0 * t);
+        return (r.nextDouble() * 2.0 - 1.0) * Math.exp(-since / 0.0007) * (0.5 + r.nextDouble() * 0.5);
     }
 
     // to samples: the lows taken out so it cracks instead of thuds, driven into a soft clip for bite, then levelled
@@ -133,7 +141,7 @@ public final class TeslaSounds {
         double kept = 0.0;
         for (int i = 0; i < out.length; i++) {
             double x = out[i];
-            kept = 0.93 * (kept + x - prev);
+            kept = 0.97 * (kept + x - prev);
             prev = x;
             out[i] = (float) Math.tanh(kept * drive);
         }
