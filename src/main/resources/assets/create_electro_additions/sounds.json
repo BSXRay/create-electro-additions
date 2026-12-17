@@ -1,0 +1,14 @@
+{
+  "tesla_coil.zap": {
+    "subtitle": "create_electro_additions.subtitle.tesla_coil.zap",
+    "sounds": [{ "name": "minecraft:random/fizz", "stream": true }]
+  },
+  "tesla_coil.strike": {
+    "subtitle": "create_electro_additions.subtitle.tesla_coil.strike",
+    "sounds": [{ "name": "minecraft:random/fizz", "stream": true }]
+  },
+  "tesla_coil.hum": {
+    "subtitle": "create_electro_additions.subtitle.tesla_coil.hum",
+    "sounds": [{ "name": "minecraft:random/fizz", "stream": true }]
+  }
+}

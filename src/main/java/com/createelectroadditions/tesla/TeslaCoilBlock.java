@@ -39,18 +39,18 @@ public class TeslaCoilBlock extends SimpleElectricalDeviceBlock<TeslaCoilDevice>
 
     private static final Map<TeslaPart, VoxelShape> SHAPES = new EnumMap<>(TeslaPart.class);
     // the two terminals on the base's plinth, either side of the primary coil, inside the base's own block
-    private static final Vec3 NODE_A = new Vec3(2.0 / 16, 8.5 / 16, 8.0 / 16);
-    private static final Vec3 NODE_B = new Vec3(14.0 / 16, 8.5 / 16, 8.0 / 16);
+    private static final Vec3 NODE_A = new Vec3(2.0 / 16, 9.5 / 16, 8.0 / 16);
+    private static final Vec3 NODE_B = new Vec3(14.0 / 16, 9.5 / 16, 8.0 / 16);
     // where the sparks leave from, seen from the base: the middle of the toroid
     public static final Vec3 TOROID = new Vec3(0.5, 3 + 9.0 / 16, 0.5);
     // the toroid's outer radius, in blocks
-    public static final double TOROID_RADIUS = 13.0 / 16;
+    public static final double TOROID_RADIUS = 15.0 / 16;
 
     static {
-        SHAPES.put(TeslaPart.BASE, Shapes.or(box(1, 0, 1, 15, 6, 15), box(3, 6, 3, 13, 11, 13), box(5, 11, 5, 11, 16, 11)));
-        SHAPES.put(TeslaPart.LOWER, box(5, 0, 5, 11, 16, 11));
-        SHAPES.put(TeslaPart.UPPER, box(5, 0, 5, 11, 16, 11));
-        SHAPES.put(TeslaPart.TOP, Shapes.or(box(6, 0, 6, 10, 6, 10), box(0, 6, 0, 16, 12, 16), box(5, 12, 5, 11, 14, 11)));
+        SHAPES.put(TeslaPart.BASE, Shapes.or(box(0, 0, 0, 16, 6, 16), box(3, 6, 3, 13, 7.5, 13), box(3.5, 7.5, 3.5, 12.5, 16, 12.5)));
+        SHAPES.put(TeslaPart.LOWER, box(3.5, 0, 3.5, 12.5, 16, 12.5));
+        SHAPES.put(TeslaPart.UPPER, Shapes.or(box(3.5, 0, 3.5, 12.5, 15, 12.5), box(3, 15, 3, 13, 16, 13)));
+        SHAPES.put(TeslaPart.TOP, Shapes.or(box(3, 0, 3, 13, 3, 13), box(6, 3, 6, 10, 6, 10), box(0, 6, 0, 16, 12, 16), box(5, 12, 5, 11, 13, 11)));
     }
 
     public TeslaCoilBlock(Properties properties) {

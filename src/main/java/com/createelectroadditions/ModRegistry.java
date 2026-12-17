@@ -41,6 +41,8 @@ public final class ModRegistry {
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
     public static final DeferredRegister<SimulatedDeviceType<?>> DEVICES =
             DeferredRegister.create(CEERegistries.SIMULATED_DEVICE_TYPE, MODID);
+    public static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS =
+            DeferredRegister.create(Registries.SOUND_EVENT, MODID);
     public static final DeferredRegister<WireType> WIRE_TYPES =
             DeferredRegister.create(CEERegistries.WIRE_TYPE, MODID);
 
@@ -189,6 +191,15 @@ public final class ModRegistry {
                     CreateElectroAdditions.id("tesla_coil"),
                     (type, level, pos, sd) -> new com.createelectroadditions.tesla.TeslaCoilDevice(level, pos, sd, type)));
 
+    // the tesla coil's sounds, made up in code as they play, see tesla/TeslaSounds
+    public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> TESLA_ZAP_SOUND = sound("tesla_coil.zap");
+    public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> TESLA_STRIKE_SOUND = sound("tesla_coil.strike");
+    public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> TESLA_HUM_SOUND = sound("tesla_coil.hum");
+
+    private static DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> sound(String name) {
+        return SOUNDS.register(name, () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(CreateElectroAdditions.id(name)));
+    }
+
     // electro energetics device behind the socket's two copper wire nodes
     public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<SocketConnectorDevice>> SOCKET_CONNECTOR_DEVICE =
             DEVICES.register("nozzle_socket_connector", () -> new SimulatedDeviceType<>(
@@ -278,5 +289,6 @@ public final class ModRegistry {
         TABS.register(modBus);
         DEVICES.register(modBus);
         WIRE_TYPES.register(modBus);
+        SOUNDS.register(modBus);
     }
 }

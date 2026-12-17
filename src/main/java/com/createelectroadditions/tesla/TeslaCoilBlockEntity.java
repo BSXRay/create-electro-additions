@@ -6,12 +6,11 @@ import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -24,6 +23,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +42,11 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
     // client: the sparks drawn now
     public final List<TeslaArc> arcs = new ArrayList<>();
+    // client: tips the sparks like to jump to, best first, looked for every two seconds
+    private final List<Vec3> targets = new ArrayList<>();
+    private int scanIn;
+    // client: the buzz while it runs, a TeslaSounds hum, kept as an Object so the server never loads that class
+    private Object hum;
 
     public TeslaCoilBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -105,7 +110,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
     // now and then a strike at a living thing in reach, shown to every client through the block event
     private void serverTick() {
         RandomSource random = level.random;
-        if (random.nextFloat() >= 0.06f + 0.08f * Math.min(power, 1.5f)) {
+        if (random.nextFloat() >= 0.08f + 0.1f * Math.min(power, 1.5f)) {
             return;
         }
         double reach = reach(power);
@@ -145,24 +150,119 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
                 arc.reshape(random);
             }
         }
+        hum = TeslaSounds.hum(this, hum);
         if (power <= 0.0f) {
+            targets.clear();
             return;
         }
-        int wanted = Math.round(2 + 5 * Math.min(power, 1.6f));
+        if (--scanIn <= 0) {
+            scanIn = 40;
+            scanTargets();
+        }
+        int wanted = Math.round(2 + 6 * Math.min(power, 1.6f));
         for (int i = arcs.size(); i < wanted; i++) {
             if (random.nextFloat() < 0.35f) {
                 spark(random);
             }
         }
-        if (random.nextFloat() < 0.25f) {
-            Vec3 c = toroid();
-            level.playLocalSound(c.x, c.y, c.z, SoundEvents.FIRE_AMBIENT, SoundSource.BLOCKS,
-                    0.3f + 0.3f * Math.min(power, 1.0f), 1.6f + random.nextFloat() * 0.4f, false);
+    }
+
+    // what a spark likes to jump to: the tips of tall, thin or free standing things in reach, where the field is
+    // strongest, like a lightning rod, a fence post or the top of a pillar. best first
+    private void scanTargets() {
+        targets.clear();
+        double reach = reach(power);
+        Vec3 center = toroid();
+        int r = (int) Math.ceil(reach);
+        record Tip(Vec3 at, double score) {
+        }
+        List<Tip> found = new ArrayList<>();
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos near = new BlockPos.MutableBlockPos();
+        BlockPos middle = BlockPos.containing(center);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    at.set(middle.getX() + dx, middle.getY() + dy, middle.getZ() + dz);
+                    if (!level.isLoaded(at)) {
+                        continue;
+                    }
+                    BlockState state = level.getBlockState(at);
+                    if (state.isAir() || state.getBlock() instanceof TeslaCoilBlock) {
+                        continue;
+                    }
+                    VoxelShape shape = state.getShape(level, at);
+                    if (shape.isEmpty()) {
+                        continue;
+                    }
+                    near.setWithOffset(at, Direction.UP);
+                    if (!level.getBlockState(near).getShape(level, near).isEmpty()) {
+                        continue;
+                    }
+                    AABB box = shape.bounds();
+                    Vec3 tip = new Vec3(at.getX() + (box.minX + box.maxX) / 2, at.getY() + box.maxY, at.getZ() + (box.minZ + box.maxZ) / 2);
+                    double distance = tip.distanceTo(center);
+                    if (distance > reach || distance < 1.0) {
+                        continue;
+                    }
+                    boolean thin = Math.max(box.getXsize(), box.getZsize()) <= 0.6 && box.getYsize() >= 0.4;
+                    int open = 0;
+                    for (Direction side : Direction.Plane.HORIZONTAL) {
+                        near.setWithOffset(at, side);
+                        if (level.getBlockState(near).getCollisionShape(level, near).isEmpty()) {
+                            open++;
+                        }
+                    }
+                    if (!thin && open < 3) {
+                        continue;
+                    }
+                    double height = tip.y - worldPosition.getY();
+                    double score = height * 0.7 + (thin ? 4.0 : 0.0) + (open == 4 ? 2.0 : 0.0) - distance * 0.3;
+                    found.add(new Tip(tip, score));
+                }
+            }
+        }
+        found.sort((a, b) -> Double.compare(b.score(), a.score()));
+        for (int i = 0; i < Math.min(10, found.size()); i++) {
+            targets.add(found.get(i).at());
         }
     }
 
-    // a spark in a random way from the toroid's rim, out into the air or onto the first block in its way
+    // a spark from the toroid's rim: to a tip in reach, to something living near, or out into the air
     private void spark(RandomSource random) {
+        float pick = random.nextFloat();
+        Vec3 aim = null;
+        if (!targets.isEmpty() && pick < 0.45f) {
+            // the best tips most often
+            float roll = random.nextFloat();
+            aim = targets.get((int) (roll * roll * targets.size()));
+            aim = aim.add((random.nextDouble() - 0.5) * 0.1, 0.0, (random.nextDouble() - 0.5) * 0.1);
+        } else if (pick < 0.6f) {
+            double reach = reach(power);
+            Vec3 center = toroid();
+            List<LivingEntity> living = level.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(reach),
+                    e -> e.isAlive() && !e.isSpectator() && e.getBoundingBox().getCenter().distanceTo(center) <= reach);
+            if (!living.isEmpty()) {
+                LivingEntity target = living.get(random.nextInt(living.size()));
+                // the top of its head, the highest point it has
+                aim = new Vec3(target.getX(), target.getBoundingBox().maxY - 0.1, target.getZ());
+            }
+        }
+        if (aim != null) {
+            Vec3 start = rimToward(aim);
+            Vec3 end = aim;
+            BlockHitResult hit = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
+                    CollisionContext.empty()));
+            if (hit.getType() == HitResult.Type.BLOCK && hit.getLocation().distanceToSqr(aim) > 0.25
+                    && !(level.getBlockState(hit.getBlockPos()).getBlock() instanceof TeslaCoilBlock)) {
+                end = hit.getLocation();
+            }
+            addArc(start, end, true, random);
+            if (random.nextFloat() < 0.6f) {
+                TeslaSounds.zap(end.x, end.y, end.z, power, false);
+            }
+            return;
+        }
         double azimuth = random.nextDouble() * Math.PI * 2.0;
         // some go up and out, some down to the ground around the coil
         double elevation = random.nextFloat() < 0.3f
@@ -171,7 +271,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         Vec3 way = new Vec3(Math.cos(elevation) * Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.sin(azimuth));
         Vec3 rim = new Vec3(Math.cos(azimuth), 0.0, Math.sin(azimuth)).scale(TeslaCoilBlock.TOROID_RADIUS * 0.95);
         Vec3 start = toroid().add(rim);
-        double length = reach(power) * (0.35 + random.nextDouble() * 0.65);
+        double length = reach(power) * (0.45 + random.nextDouble() * 0.55);
         Vec3 end = start.add(way.scale(length));
         BlockHitResult hit = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                 CollisionContext.empty()));
@@ -181,22 +281,26 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
             strike = !(level.getBlockState(hit.getBlockPos()).getBlock() instanceof TeslaCoilBlock);
         }
         addArc(start, end, strike, random);
-        if (strike && random.nextFloat() < 0.3f) {
-            level.playLocalSound(end.x, end.y, end.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS,
-                    0.25f + 0.25f * Math.min(power, 1.5f), 1.7f + random.nextFloat() * 0.3f, false);
+        if (random.nextFloat() < (strike ? 0.5f : 0.25f)) {
+            TeslaSounds.zap(end.x, end.y, end.z, power, false);
         }
     }
 
-    // a strike at a point, from the side of the toroid facing it
-    private void strikeAt(Vec3 target, boolean loud, RandomSource random) {
+    // the point on the toroid's rim facing a target
+    private Vec3 rimToward(Vec3 target) {
         Vec3 center = toroid();
         Vec3 flat = new Vec3(target.x - center.x, 0.0, target.z - center.z);
-        Vec3 rim = flat.lengthSqr() < 1e-4 ? Vec3.ZERO : flat.normalize().scale(TeslaCoilBlock.TOROID_RADIUS * 0.95);
-        TeslaArc arc = addArc(center.add(rim), target, true, random);
+        return center.add(flat.lengthSqr() < 1e-4 ? Vec3.ZERO : flat.normalize().scale(TeslaCoilBlock.TOROID_RADIUS * 0.95));
+    }
+
+    // a strike at something living the server picked: thick, bright and loud
+    private void strikeAt(Vec3 target, boolean loud, RandomSource random) {
+        TeslaArc arc = addArc(rimToward(target), target, true, random);
         arc.age = -4;
+        // a second channel beside it, as a big strike often has
+        addArc(rimToward(target), target, true, random);
         if (loud) {
-            level.playLocalSound(target.x, target.y, target.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS,
-                    0.6f, 1.4f + random.nextFloat() * 0.3f, false);
+            TeslaSounds.zap(target.x, target.y, target.z, power, true);
         }
     }
 

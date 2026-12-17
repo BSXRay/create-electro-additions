@@ -103,5 +103,8 @@
   "create_electro_additions.tesla_coil.power": "Power: %s",
   "create_electro_additions.tesla_coil.strength": "Strength: %s",
   "create_electro_additions.tesla_coil.reach": "Spark reach: %s blocks",
-  "create_electro_additions.tesla_coil.too_low": "Needs at least %s to spark"
+  "create_electro_additions.tesla_coil.too_low": "Needs at least %s to spark",
+  "create_electro_additions.subtitle.tesla_coil.zap": "Tesla coil sparks",
+  "create_electro_additions.subtitle.tesla_coil.strike": "Tesla coil strikes",
+  "create_electro_additions.subtitle.tesla_coil.hum": "Tesla coil buzzes"
 }

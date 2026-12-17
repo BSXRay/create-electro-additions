@@ -103,5 +103,8 @@
   "create_electro_additions.tesla_coil.power": "Leistung: %s",
   "create_electro_additions.tesla_coil.strength": "Stärke: %s",
   "create_electro_additions.tesla_coil.reach": "Funkenreichweite: %s Blöcke",
-  "create_electro_additions.tesla_coil.too_low": "Braucht mindestens %s für Funken"
+  "create_electro_additions.tesla_coil.too_low": "Braucht mindestens %s für Funken",
+  "create_electro_additions.subtitle.tesla_coil.zap": "Tesla-Spule funkt",
+  "create_electro_additions.subtitle.tesla_coil.strike": "Tesla-Spule schlägt ein",
+  "create_electro_additions.subtitle.tesla_coil.hum": "Tesla-Spule brummt"
 }

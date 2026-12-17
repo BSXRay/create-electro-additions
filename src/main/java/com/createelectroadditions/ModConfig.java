@@ -110,13 +110,13 @@ public final class ModConfig {
                 .defineInRange("maxPowerKW", 20.0, 0.1, 100000.0);
         TESLA_RANGE = b
                 .comment("How far, in blocks from the toroid, the sparks of a tesla coil at full strength reach.")
-                .defineInRange("sparkRange", 6.0, 1.0, 32.0);
+                .defineInRange("sparkRange", 10.0, 1.0, 32.0);
         TESLA_HURTS = b
                 .comment("Whether sparks that strike living things hurt them.")
                 .define("sparksHurt", true);
         TESLA_DAMAGE = b
                 .comment("The damage one spark at full strength does to a living thing it strikes.")
-                .defineInRange("sparkDamage", 3.0, 0.0, 100.0);
+                .defineInRange("sparkDamage", 2.0, 0.0, 100.0);
         b.pop();
 
         b.comment("Debugging").push("debug");
