@@ -81,6 +81,7 @@ public class CreateElectroAdditionsClient {
             event.registerBlockEntityRenderer(ModRegistry.HEATER_BE.get(), com.createelectroadditions.heat.HeaterRenderer::new);
             event.registerBlockEntityRenderer(ModRegistry.THERMOSTAT_BE.get(), com.createelectroadditions.heat.ThermostatRenderer::new);
         }
+        event.registerBlockEntityRenderer(ModRegistry.TESLA_COIL_BE.get(), com.createelectroadditions.tesla.TeslaCoilRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.FLUID_NOZZLE_BE.get(), HoseNozzleRenderer::new);
         event.registerBlockEntityRenderer(ModRegistry.NOZZLE_SOCKET_BE.get(), NozzleSocketRenderer::new);
     }

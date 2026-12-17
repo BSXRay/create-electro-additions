@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["SSS", "IWI", "BTB"],
+  "key": {
+    "S": { "item": "create:iron_sheet" },
+    "I": { "item": "electroenergetics:insulator" },
+    "W": { "item": "electroenergetics:copper_wire_spool" },
+    "B": { "item": "create:brass_casing" },
+    "T": { "item": "electroenergetics:transformer_core" }
+  },
+  "result": { "id": "create_electro_additions:tesla_coil", "count": 1 }
+}

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "part=base": { "model": "create_electro_additions:block/tesla_coil/base" },
+    "part=lower": { "model": "create_electro_additions:block/tesla_coil/lower" },
+    "part=upper": { "model": "create_electro_additions:block/tesla_coil/upper" },
+    "part=top": { "model": "create_electro_additions:block/tesla_coil/top" }
+  }
+}

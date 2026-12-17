@@ -176,6 +176,19 @@ public final class ModRegistry {
                     (pos, state) -> new com.createelectroadditions.heat.ThermostatBlockEntity(ModRegistry.THERMOSTAT_BE.get(), pos, state),
                     THERMOSTAT.get()).build(null)) : null;
 
+    // a big tesla coil, four blocks high, that throws sparks around its toroid when fed with high voltage
+    public static final DeferredHolder<Block, com.createelectroadditions.tesla.TeslaCoilBlock> TESLA_COIL =
+            BLOCKS.register("tesla_coil", () -> new com.createelectroadditions.tesla.TeslaCoilBlock(metallic()));
+    public static final DeferredHolder<Item, BlockItem> TESLA_COIL_ITEM = ITEMS.registerSimpleBlockItem(TESLA_COIL);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.createelectroadditions.tesla.TeslaCoilBlockEntity>> TESLA_COIL_BE =
+            BLOCK_ENTITIES.register("tesla_coil", () -> BlockEntityType.Builder.of(
+                    (pos, state) -> new com.createelectroadditions.tesla.TeslaCoilBlockEntity(ModRegistry.TESLA_COIL_BE.get(), pos, state),
+                    TESLA_COIL.get()).build(null));
+    public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<com.createelectroadditions.tesla.TeslaCoilDevice>> TESLA_COIL_DEVICE =
+            DEVICES.register("tesla_coil", () -> new SimulatedDeviceType<>(
+                    CreateElectroAdditions.id("tesla_coil"),
+                    (type, level, pos, sd) -> new com.createelectroadditions.tesla.TeslaCoilDevice(level, pos, sd, type)));
+
     // electro energetics device behind the socket's two copper wire nodes
     public static final DeferredHolder<SimulatedDeviceType<?>, SimulatedDeviceType<SocketConnectorDevice>> SOCKET_CONNECTOR_DEVICE =
             DEVICES.register("nozzle_socket_connector", () -> new SimulatedDeviceType<>(
@@ -249,6 +262,7 @@ public final class ModRegistry {
                             output.accept(ELECTRIC_HEATER_ITEM.get());
                             output.accept(THERMOSTAT_ITEM.get());
                         }
+                        output.accept(TESLA_COIL_ITEM.get());
                         output.accept(POWER_STRIP_ITEM.get());
                         output.accept(POWER_STRIP_PHYSICS_ITEM.get());
                         output.accept(HOSE_CONNECTOR_ITEM.get());

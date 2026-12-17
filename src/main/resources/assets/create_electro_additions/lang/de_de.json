@@ -95,5 +95,13 @@
   "create_electro_additions.hose.tooltip": "Zwei Flüssigkeitsstecker rechtsklicken, um einen Schlauch zwischen ihnen aufzuhängen. Was in einen Schlauchanschluss gepumpt wird, kommt hinter dem Anschluss am anderen Ende heraus",
   "create_electro_additions.hose.needs_hose": "Flüssigkeitsstecker brauchen einen Flüssigkeitsschlauch",
   "create_electro_additions.hose.needs_wire": "Stecker brauchen schwer isolierten Draht",
-  "create_electro_additions.hose.mismatch": "Ein Flüssigkeitsstecker passt nur an einen anderen Flüssigkeitsstecker"
+  "create_electro_additions.hose.mismatch": "Ein Flüssigkeitsstecker passt nur an einen anderen Flüssigkeitsstecker",
+  "block.create_electro_additions.tesla_coil": "Tesla-Spule",
+  "create_electro_additions.tesla_coil.terminal": "Anschluss der Tesla-Spule",
+  "create_electro_additions.tesla_coil.header": "Tesla-Spule:",
+  "create_electro_additions.tesla_coil.voltage": "Spannung: %s",
+  "create_electro_additions.tesla_coil.power": "Leistung: %s",
+  "create_electro_additions.tesla_coil.strength": "Stärke: %s",
+  "create_electro_additions.tesla_coil.reach": "Funkenreichweite: %s Blöcke",
+  "create_electro_additions.tesla_coil.too_low": "Braucht mindestens %s für Funken"
 }

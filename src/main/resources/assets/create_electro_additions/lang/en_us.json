@@ -95,5 +95,13 @@
   "create_electro_additions.hose.tooltip": "Right click two fluid plugs to hang a hose between them. Fluid pumped into a hose connector comes out behind the connector at the other end",
   "create_electro_additions.hose.needs_hose": "Fluid plugs take a fluid hose",
   "create_electro_additions.hose.needs_wire": "Plugs take heavily insulated wire",
-  "create_electro_additions.hose.mismatch": "A fluid plug can only be connected to another fluid plug"
+  "create_electro_additions.hose.mismatch": "A fluid plug can only be connected to another fluid plug",
+  "block.create_electro_additions.tesla_coil": "Tesla Coil",
+  "create_electro_additions.tesla_coil.terminal": "Tesla coil terminal",
+  "create_electro_additions.tesla_coil.header": "Tesla Coil:",
+  "create_electro_additions.tesla_coil.voltage": "Voltage: %s",
+  "create_electro_additions.tesla_coil.power": "Power: %s",
+  "create_electro_additions.tesla_coil.strength": "Strength: %s",
+  "create_electro_additions.tesla_coil.reach": "Spark reach: %s blocks",
+  "create_electro_additions.tesla_coil.too_low": "Needs at least %s to spark"
 }

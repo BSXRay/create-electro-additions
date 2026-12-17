@@ -23,6 +23,12 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue HEATER_FULL_VOLTS;
     public static final ModConfigSpec.DoubleValue HEATER_MAX_KW;
     public static final ModConfigSpec.IntValue ROOM_MAX_BLOCKS;
+    public static final ModConfigSpec.DoubleValue TESLA_MIN_VOLTS;
+    public static final ModConfigSpec.DoubleValue TESLA_FULL_VOLTS;
+    public static final ModConfigSpec.DoubleValue TESLA_MAX_KW;
+    public static final ModConfigSpec.DoubleValue TESLA_RANGE;
+    public static final ModConfigSpec.BooleanValue TESLA_HURTS;
+    public static final ModConfigSpec.DoubleValue TESLA_DAMAGE;
     public static final ModConfigSpec.DoubleValue PLUG_JERK_SPEED;
 
     static {
@@ -89,6 +95,28 @@ public final class ModConfig {
                 .comment("The most blocks of air a thermostat's room may have. A bigger building counts as no room and its\n"
                         + "heaters stay off. Large values cost more time each time a thermostat scans its room (every 5 seconds).")
                 .defineInRange("maxRoomSize", 65536, 64, 1000000);
+        b.pop();
+
+        b.comment("Tesla coil: a four block high coil that throws sparks when fed with high voltage").push("teslaCoil");
+        TESLA_MIN_VOLTS = b
+                .comment("The voltage a tesla coil needs before it sparks at all.")
+                .defineInRange("minVoltage", 2000.0, 1.0, 10000000.0);
+        TESLA_FULL_VOLTS = b
+                .comment("The voltage at which a tesla coil runs at full strength and draws its full power. Above it the\n"
+                        + "sparks still grow, up to twice as strong at twice this voltage, but it draws no more power.")
+                .defineInRange("fullVoltage", 10000.0, 1.0, 10000000.0);
+        TESLA_MAX_KW = b
+                .comment("The most power a tesla coil draws, in kW, reached at fullVoltage.")
+                .defineInRange("maxPowerKW", 20.0, 0.1, 100000.0);
+        TESLA_RANGE = b
+                .comment("How far, in blocks from the toroid, the sparks of a tesla coil at full strength reach.")
+                .defineInRange("sparkRange", 6.0, 1.0, 32.0);
+        TESLA_HURTS = b
+                .comment("Whether sparks that strike living things hurt them.")
+                .define("sparksHurt", true);
+        TESLA_DAMAGE = b
+                .comment("The damage one spark at full strength does to a living thing it strikes.")
+                .defineInRange("sparkDamage", 3.0, 0.0, 100.0);
         b.pop();
 
         b.comment("Debugging").push("debug");
@@ -158,6 +186,32 @@ public final class ModConfig {
 
     public static double heaterMaxWatts() {
         return 1000.0 * (SPEC.isLoaded() ? HEATER_MAX_KW.get() : HEATER_MAX_KW.getDefault());
+    }
+
+    public static double teslaMinVolts() {
+        return SPEC.isLoaded() ? TESLA_MIN_VOLTS.get() : TESLA_MIN_VOLTS.getDefault();
+    }
+
+    // never at or below the minimum
+    public static double teslaFullVolts() {
+        double full = SPEC.isLoaded() ? TESLA_FULL_VOLTS.get() : TESLA_FULL_VOLTS.getDefault();
+        return Math.max(full, teslaMinVolts() * 1.01);
+    }
+
+    public static double teslaMaxWatts() {
+        return 1000.0 * (SPEC.isLoaded() ? TESLA_MAX_KW.get() : TESLA_MAX_KW.getDefault());
+    }
+
+    public static double teslaStrikeRange() {
+        return SPEC.isLoaded() ? TESLA_RANGE.get() : TESLA_RANGE.getDefault();
+    }
+
+    public static boolean teslaHurts() {
+        return SPEC.isLoaded() ? TESLA_HURTS.get() : TESLA_HURTS.getDefault();
+    }
+
+    public static double teslaStrikeDamage() {
+        return SPEC.isLoaded() ? TESLA_DAMAGE.get() : TESLA_DAMAGE.getDefault();
     }
 
     public static double plugJerkSpeed() {

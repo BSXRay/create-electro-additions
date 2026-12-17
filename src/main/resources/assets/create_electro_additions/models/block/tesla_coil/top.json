@@ -1,0 +1,214 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "create_electro_additions:block/tesla_coil/base",
+    "base": "create_electro_additions:block/tesla_coil/base",
+    "winding": "create_electro_additions:block/tesla_coil/winding",
+    "primary": "create_electro_additions:block/tesla_coil/primary",
+    "toroid": "create_electro_additions:block/tesla_coil/toroid",
+    "insulator": "create_electro_additions:block/tesla_coil/insulator",
+    "terminal": "create_electro_additions:block/tesla_coil/terminal"
+  },
+  "elements": [
+    {
+      "from": [5, 0, 5],
+      "to": [11, 3, 11],
+      "faces": {
+        "north": { "texture": "#winding" },
+        "east": { "texture": "#winding" },
+        "south": { "texture": "#winding" },
+        "west": { "texture": "#winding" },
+        "up": { "texture": "#insulator" },
+        "down": { "texture": "#insulator" }
+      }
+    },
+    {
+      "from": [4.5, 3, 4.5],
+      "to": [11.5, 4, 11.5],
+      "faces": {
+        "north": { "texture": "#insulator" },
+        "east": { "texture": "#insulator" },
+        "south": { "texture": "#insulator" },
+        "west": { "texture": "#insulator" },
+        "up": { "texture": "#insulator" },
+        "down": { "texture": "#insulator" }
+      }
+    },
+    {
+      "from": [6, 4, 6],
+      "to": [10, 6, 10],
+      "faces": {
+        "north": { "texture": "#toroid" },
+        "east": { "texture": "#toroid" },
+        "south": { "texture": "#toroid" },
+        "west": { "texture": "#toroid" },
+        "up": { "texture": "#toroid" },
+        "down": { "texture": "#toroid" }
+      }
+    },
+    {
+      "from": [-5, 7, 3.4],
+      "to": [21, 11, 12.6],
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] }
+      }
+    },
+    {
+      "from": [3.4, 7, -5],
+      "to": [12.6, 11, 21],
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 9.2, 16] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 9.2, 16] }
+      }
+    },
+    {
+      "from": [-5, 7, 3.4],
+      "to": [21, 11, 12.6],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 22.5 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] }
+      }
+    },
+    {
+      "from": [3.4, 7, -5],
+      "to": [12.6, 11, 21],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 22.5 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 9.2, 16] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 9.2, 16] }
+      }
+    },
+    {
+      "from": [-5, 7, 3.4],
+      "to": [21, 11, 12.6],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 45 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] }
+      }
+    },
+    {
+      "from": [-5, 7, 3.4],
+      "to": [21, 11, 12.6],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": -22.5 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 4] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 9.2, 4] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 9.2] }
+      }
+    },
+    {
+      "from": [-3, 6, 4],
+      "to": [19, 12, 12],
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 8] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 8] }
+      }
+    },
+    {
+      "from": [4, 6, -3],
+      "to": [12, 12, 19],
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 8, 16] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 8, 16] }
+      }
+    },
+    {
+      "from": [-3, 6, 4],
+      "to": [19, 12, 12],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 22.5 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 8] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 8] }
+      }
+    },
+    {
+      "from": [4, 6, -3],
+      "to": [12, 12, 19],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 22.5 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 8, 16] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 8, 16] }
+      }
+    },
+    {
+      "from": [-3, 6, 4],
+      "to": [19, 12, 12],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 45 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 8] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 8] }
+      }
+    },
+    {
+      "from": [-3, 6, 4],
+      "to": [19, 12, 12],
+      "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": -22.5 },
+      "faces": {
+        "north": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "east": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "south": { "texture": "#toroid", "uv": [0, 0, 16, 6] },
+        "west": { "texture": "#toroid", "uv": [0, 0, 8, 6] },
+        "up": { "texture": "#toroid", "uv": [0, 0, 16, 8] },
+        "down": { "texture": "#toroid", "uv": [0, 0, 16, 8] }
+      }
+    },
+    {
+      "from": [5, 12, 5],
+      "to": [11, 13, 11],
+      "faces": {
+        "north": { "texture": "#toroid" },
+        "east": { "texture": "#toroid" },
+        "south": { "texture": "#toroid" },
+        "west": { "texture": "#toroid" },
+        "up": { "texture": "#toroid" },
+        "down": { "texture": "#toroid" }
+      }
+    }
+  ]
+}

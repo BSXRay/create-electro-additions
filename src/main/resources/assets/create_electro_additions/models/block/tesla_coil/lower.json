@@ -1,0 +1,26 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "create_electro_additions:block/tesla_coil/base",
+    "base": "create_electro_additions:block/tesla_coil/base",
+    "winding": "create_electro_additions:block/tesla_coil/winding",
+    "primary": "create_electro_additions:block/tesla_coil/primary",
+    "toroid": "create_electro_additions:block/tesla_coil/toroid",
+    "insulator": "create_electro_additions:block/tesla_coil/insulator",
+    "terminal": "create_electro_additions:block/tesla_coil/terminal"
+  },
+  "elements": [
+    {
+      "from": [5, 0, 5],
+      "to": [11, 16, 11],
+      "faces": {
+        "north": { "texture": "#winding" },
+        "east": { "texture": "#winding" },
+        "south": { "texture": "#winding" },
+        "west": { "texture": "#winding" },
+        "up": { "texture": "#insulator" },
+        "down": { "texture": "#insulator" }
+      }
+    }
+  ]
+}
