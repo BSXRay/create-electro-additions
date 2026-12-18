@@ -30,6 +30,7 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue TESLA_RANGE;
     public static final ModConfigSpec.BooleanValue TESLA_HURTS;
     public static final ModConfigSpec.DoubleValue TESLA_DAMAGE;
+    public static final ModConfigSpec.BooleanValue TESLA_FARADAY;
     public static final ModConfigSpec.DoubleValue PLUG_JERK_SPEED;
 
     static {
@@ -122,7 +123,11 @@ public final class ModConfig {
         TESLA_DAMAGE = b
                 .comment("The damage one spark does to a living thing it strikes at fullVoltage. It grows with the voltage:\n"
                         + "three times as much at three times fullVoltage, where the sparks also set things alight.")
-                .defineInRange("sparkDamage", 2.0, 0.0, 100.0);
+                .defineInRange("sparkDamage", 8.0, 0.0, 1000.0);
+        TESLA_FARADAY = b
+                .comment("Whether iron or chainmail armour shields from the sparks like a faraday cage: every piece takes a\n"
+                        + "quarter of the damage off, a full set of four keeps the wearer safe.")
+                .define("faradayArmor", true);
         b.pop();
 
         b.comment("Debugging").push("debug");
@@ -220,6 +225,10 @@ public final class ModConfig {
 
     public static boolean teslaHurts() {
         return SPEC.isLoaded() ? TESLA_HURTS.get() : TESLA_HURTS.getDefault();
+    }
+
+    public static boolean teslaFaradayArmor() {
+        return SPEC.isLoaded() ? TESLA_FARADAY.get() : TESLA_FARADAY.getDefault();
     }
 
     public static double teslaStrikeDamage() {

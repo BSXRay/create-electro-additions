@@ -60,6 +60,7 @@ public class CreateElectroAdditions {
         r.playToServer(com.createelectroadditions.network.LockRingPacket.TYPE, com.createelectroadditions.network.LockRingPacket.STREAM_CODEC, com.createelectroadditions.network.LockRingPacket::handle);
         r.playToClient(com.createelectroadditions.network.OpenLockRingPacket.TYPE, com.createelectroadditions.network.OpenLockRingPacket.STREAM_CODEC, com.createelectroadditions.network.OpenLockRingPacket::handle);
         r.playToClient(CablePointsPacket.TYPE, CablePointsPacket.STREAM_CODEC, CablePointsPacket::handle);
+        r.playToClient(com.createelectroadditions.network.TeslaStrikePacket.TYPE, com.createelectroadditions.network.TeslaStrikePacket.STREAM_CODEC, com.createelectroadditions.network.TeslaStrikePacket::handle);
         r.playToClient(com.createelectroadditions.network.CableDebugPacket.TYPE, com.createelectroadditions.network.CableDebugPacket.STREAM_CODEC, com.createelectroadditions.network.CableDebugPacket::handle);
     }
 }

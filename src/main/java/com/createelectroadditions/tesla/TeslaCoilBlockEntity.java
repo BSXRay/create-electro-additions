@@ -19,6 +19,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LightningRodBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -36,7 +37,6 @@ import java.util.Locale;
 // picks living things in reach to strike now and then, the clients draw the sparks
 public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
 
-    public static final int EVENT_STRIKE = 1;
 
     private float volts;
     private float watts;
@@ -126,6 +126,7 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
     // more often and the harder; the nearer and taller a thing, the likelier it is struck
     private void serverTick() {
         RandomSource random = level.random;
+        strikeRods(random);
         if (random.nextFloat() >= 0.1f + 0.1f * power) {
             return;
         }
@@ -133,15 +134,98 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
         if (target == null) {
             return;
         }
-        level.blockEvent(worldPosition, getBlockState().getBlock(), EVENT_STRIKE, target.getId());
+        // the top of its head, the highest point it has
+        sendStrike(new Vec3(target.getX(), target.getBoundingBox().maxY - 0.1, target.getZ()));
         double damage = ModConfig.teslaStrikeDamage();
-        if (ModConfig.teslaHurts() && damage > 0.0) {
-            target.hurt(level.damageSources().lightningBolt(), (float) (damage * power));
+        // iron or chainmail armour is a faraday cage: every piece takes a quarter off, a full set keeps you safe
+        double through = 1.0 - (ModConfig.teslaFaradayArmor() ? faradayPieces(target) / 4.0 : 0.0);
+        if (ModConfig.teslaHurts() && damage > 0.0 && through > 0.0) {
+            target.hurt(level.damageSources().lightningBolt(), (float) (damage * power * through));
             // well past full voltage it sets them alight
             if (power >= 2.5f) {
                 target.igniteForSeconds(power - 1.5f);
             }
         }
+    }
+
+    // server: lightning rods in reach, looked for every two seconds
+    private final List<BlockPos> rods = new ArrayList<>();
+    private int rodScanIn;
+
+    // lightning rods draw the sparks: now and then one is struck for real, and it gives a redstone pulse as it
+    // would from lightning
+    private void strikeRods(RandomSource random) {
+        if (--rodScanIn <= 0) {
+            rodScanIn = 40;
+            rods.clear();
+            double reach = reach(power);
+            Vec3 center = toroid();
+            int r = (int) Math.ceil(reach);
+            BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+            BlockPos middle = BlockPos.containing(center);
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dy = -r; dy <= r; dy++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        at.set(middle.getX() + dx, middle.getY() + dy, middle.getZ() + dz);
+                        if (Math.abs(at.getY() - worldPosition.getY()) < 31 && level.isLoaded(at)
+                                && level.getBlockState(at).getBlock() instanceof LightningRodBlock
+                                && rodTip(at, level.getBlockState(at)).distanceTo(center) <= reach) {
+                            rods.add(at.immutable());
+                        }
+                    }
+                }
+            }
+        }
+        if (rods.isEmpty() || random.nextFloat() >= 0.08f + 0.06f * power) {
+            return;
+        }
+        // the nearest most often
+        Vec3 center = toroid();
+        rods.sort((a, b) -> Double.compare(a.distToCenterSqr(center), b.distToCenterSqr(center)));
+        float roll = random.nextFloat();
+        BlockPos rod = rods.get((int) (roll * roll * rods.size()));
+        BlockState state = level.getBlockState(rod);
+        if (!(state.getBlock() instanceof LightningRodBlock lightningRod)) {
+            return;
+        }
+        lightningRod.onLightningStrike(state, level, rod);
+        sendStrike(rodTip(rod, state));
+    }
+
+    // tells the clients near the coil to draw a strike to this point
+    private void sendStrike(Vec3 target) {
+        if (level instanceof net.minecraft.server.level.ServerLevel server) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayersTrackingChunk(server,
+                    new net.minecraft.world.level.ChunkPos(worldPosition), new com.createelectroadditions.network.TeslaStrikePacket(worldPosition, target));
+        }
+    }
+
+    // client: a strike the server made
+    public void struck(Vec3 target) {
+        if (level != null && level.isClientSide && isBase()) {
+            strikeAt(target, true, level.random);
+        }
+    }
+
+    // the end of a lightning rod it points with
+    private static Vec3 rodTip(BlockPos pos, BlockState state) {
+        Direction facing = state.hasProperty(LightningRodBlock.FACING) ? state.getValue(LightningRodBlock.FACING) : Direction.UP;
+        return Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.5));
+    }
+
+    // how many pieces of iron or chainmail armour it wears
+    public static int faradayPieces(LivingEntity entity) {
+        int pieces = 0;
+        for (net.minecraft.world.entity.EquipmentSlot slot : new net.minecraft.world.entity.EquipmentSlot[] {
+                net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET}) {
+            if (entity.getItemBySlot(slot).getItem() instanceof net.minecraft.world.item.ArmorItem armor
+                    && (armor.getMaterial().is(net.minecraft.world.item.ArmorMaterials.IRON)
+                    || armor.getMaterial().is(net.minecraft.world.item.ArmorMaterials.CHAIN))) {
+                pieces++;
+            }
+        }
+        return pieces;
     }
 
     // a living thing in reach, weighted to the near and tall ones
@@ -173,15 +257,6 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
 
     @Override
     public boolean triggerEvent(int id, int param) {
-        if (id == EVENT_STRIKE) {
-            if (level != null && level.isClientSide) {
-                Entity target = level.getEntity(param);
-                if (target != null) {
-                    strikeAt(target.getBoundingBox().getCenter(), true, level.random);
-                }
-            }
-            return true;
-        }
         return super.triggerEvent(id, param);
     }
 
@@ -242,6 +317,15 @@ public class TeslaCoilBlockEntity extends SmartBlockEntity implements IHaveGoggl
                         continue;
                     }
                     AABB box = shape.bounds();
+                    if (state.getBlock() instanceof LightningRodBlock) {
+                        Vec3 rodTip = rodTip(at, state);
+                        double rodDistance = rodTip.distanceTo(center);
+                        if (rodDistance <= reach) {
+                            // above everything else
+                            found.add(new Tip(rodTip, null, 30.0 + (rodTip.y - worldPosition.getY()) * 0.5 - rodDistance * 0.4));
+                        }
+                        continue;
+                    }
                     boolean bulb = state.getBlock() instanceof BulbBlock;
                     Vec3 tip = bulb ? Vec3.atLowerCornerOf(at).add(box.getCenter())
                             : new Vec3(at.getX() + (box.minX + box.maxX) / 2, at.getY() + box.maxY, at.getZ() + (box.minZ + box.maxZ) / 2);

@@ -45,6 +45,37 @@ public final class TeslaSounds {
         float pitch = 0.8f + new Random(seed).nextFloat() * 0.2f;
         mc.getSoundManager().play(new Clip(big ? ModRegistry.TESLA_STRIKE_SOUND.get() : ModRegistry.TESLA_ZAP_SOUND.get(),
                 x, y, z, volume, pitch, pcm));
+        // electro energetics' own arc sounds on top: its short arc for a spark, its arc for a strike, and past twice
+        // the full voltage the bang of its gas breaker as well
+        RandomSource random = RandomSource.create(seed);
+        if (big) {
+            SoundEvent arc = cee("arc");
+            if (arc != null) {
+                // its arc is a long steady burn: only a moment of it, fading out
+                mc.getSoundManager().play(new Cut(arc, x, y, z, 1.0f + 0.3f * Math.min(power, 3.0f),
+                        0.8f + random.nextFloat() * 0.3f, 8 + random.nextInt(6) + (int) (2 * power)));
+                cee(mc, "short_arc", x, y, z, 1.2f, 0.7f + random.nextFloat() * 0.2f);
+            }
+            if (power >= 2.0f) {
+                cee(mc, "sulfur_hexafluoride_breaker_trip", x, y, z, 0.6f + 0.3f * (power - 2.0f), 1.1f + random.nextFloat() * 0.3f);
+            }
+        } else {
+            cee(mc, "short_arc", x, y, z, 0.6f + 0.25f * Math.min(power, 3.0f), 0.9f + random.nextFloat() * 0.4f);
+        }
+    }
+
+    // plays one of electro energetics' sounds at a spot, if it is there
+    private static void cee(Minecraft mc, String name, double x, double y, double z, float volume, float pitch) {
+        SoundEvent event = cee(name);
+        if (event != null) {
+            mc.getSoundManager().play(new net.minecraft.client.resources.sounds.SimpleSoundInstance(event, SoundSource.BLOCKS,
+                    volume, pitch, RandomSource.create(), x, y, z));
+        }
+    }
+
+    private static SoundEvent cee(String name) {
+        return net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
+                .get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("electroenergetics", name));
     }
 
     // keeps the buzz of a running coil going: the one it had, or a new one once it runs and someone is near
@@ -59,6 +90,7 @@ public final class TeslaSounds {
         }
         Hum hum = new Hum(coil);
         mc.getSoundManager().play(hum);
+        hum.startUnderHum(mc);
         return hum;
     }
 
@@ -229,6 +261,14 @@ public final class TeslaSounds {
             this.volume = volumeNow();
         }
 
+        // electro energetics' hum under the buzz, for as long as the buzz goes on
+        void startUnderHum(Minecraft mc) {
+            SoundEvent event = cee("hum");
+            if (event != null) {
+                mc.getSoundManager().play(new UnderHum(event, this));
+            }
+        }
+
         private float volumeNow() {
             return 0.7f + 0.6f * Math.min(coil.power(), 3.0f);
         }
@@ -282,6 +322,60 @@ public final class TeslaSounds {
                 public void close() {
                 }
             });
+        }
+    }
+
+    // a sound cut off after a few ticks, fading over its last ones
+    private static final class Cut extends AbstractTickableSoundInstance {
+        private final float full;
+        private final int ticks;
+        private int age;
+
+        Cut(SoundEvent event, double x, double y, double z, float volume, float pitch, int ticks) {
+            super(event, SoundSource.BLOCKS, RandomSource.create());
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.full = volume;
+            this.volume = volume;
+            this.pitch = pitch;
+            this.ticks = ticks;
+        }
+
+        @Override
+        public void tick() {
+            age++;
+            if (age >= ticks) {
+                stop();
+                return;
+            }
+            volume = full * Math.min(1.0f, (ticks - age) / 4.0f);
+        }
+    }
+
+    // electro energetics' hum, looped, quiet under a running coil's buzz and going when it goes
+    private static final class UnderHum extends AbstractTickableSoundInstance {
+        private final Hum over;
+
+        UnderHum(SoundEvent event, Hum over) {
+            super(event, SoundSource.BLOCKS, RandomSource.create());
+            this.over = over;
+            this.x = over.getX();
+            this.y = over.getY();
+            this.z = over.getZ();
+            this.looping = true;
+            this.delay = 0;
+            tick();
+        }
+
+        @Override
+        public void tick() {
+            if (over.isStopped()) {
+                stop();
+                return;
+            }
+            volume = 0.25f + over.getVolume() * 0.35f;
+            pitch = 0.8f + 0.1f * over.getPitch();
         }
     }
 }
